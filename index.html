@@ -1146,19 +1146,22 @@ const amt=m=>fmtMan(Math.abs(m)*unitMul());
 const yen=m=>(m<0?'−':'')+amt(m)+'円';
 const sign=m=>(m>=0?'+':'−')+amt(m)+'円';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const cleanMember=v=>String(v||'').trim().replace(/さん$/,'').slice(0,12);
-// チーム全員の名前（配列）。入力は「北村、田中、佐藤」のように区切る（、・,・空白・/）
+// 名前の区切り（、 , ， ・ / ／ 空白・改行）。入力時だけでなく、既存セーブ・スマホ同期の読み込み時にも必ず分割する
+const splitNames=v=>String(v||'').split(/[、,，・\/／]+|\s+/);
+const cleanMember=v=>(splitNames(v)[0]||'').trim().replace(/さん$/,'').slice(0,12);
+// チーム全員の名前（配列）。「北村、田中、佐藤」の文字列でも、["北村、田中、佐藤"] のような
+// 1要素に全員分が入った旧形式の配列でも、要素ごとに区切りで割って1人ずつにする
 const cleanMembers=v=>{
-  const list=Array.isArray(v)?v:String(v||'').split(/[、,，・\/／\n\r\t]+|\s+/);
-  return list.map(cleanMember).filter(Boolean).slice(0,10);
+  const list=Array.isArray(v)?v:(v&&typeof v==='object'?Object.values(v):[v]);
+  return list.flatMap(splitNames).map(s=>s.trim().replace(/さん$/,'').slice(0,12)).filter(Boolean).slice(0,5); // 1チーム5人まで（既存セーブの6人以上も最初の5人だけ残す）
 };
-const teamMembers=tm=>{if(!tm)return [];const ms=cleanMembers(tm.members);if(ms.length)return ms;const m=cleanMember(tm.member);return m?[m]:[];};
+const teamMembers=tm=>{if(!tm)return [];const ms=cleanMembers(tm.members);if(ms.length)return ms;return cleanMembers(tm.member);};
 const memberIdxOf=tm=>{const ms=teamMembers(tm);if(!ms.length)return 0;const i=Number.isInteger(tm.memberIdx)?tm.memberIdx:0;return ((i%ms.length)+ms.length)%ms.length;};
 const currentMember=tm=>teamMembers(tm)[memberIdxOf(tm)]||'';
 const membersText=tm=>teamMembers(tm).join('、');
 function setMembers(tm,v){tm.members=cleanMembers(v);tm.member='';tm.memberIdx=memberIdxOf(tm);tm.member=currentMember(tm);}
 // 番が回ってきたら、そのチームの中で答える人を次のメンバーへ替える
-function advanceMember(tm){const ms=teamMembers(tm);if(ms.length>1){tm.memberIdx=(memberIdxOf(tm)+1)%ms.length;tm.member=currentMember(tm);}}
+function advanceMember(tm){const ms=teamMembers(tm);tm.members=ms;if(ms.length>1){tm.memberIdx=(memberIdxOf(tm)+1)%ms.length;}tm.member=currentMember(tm);}
 const displayName=tm=>{if(!tm)return '';const m=currentMember(tm);return m?`${tm.name} ${m}さん`:tm.name;};
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait=ms=>new Promise(r=>setTimeout(r,reduce?Math.min(ms,80):ms));
@@ -1302,9 +1305,10 @@ function restore(d,n){
   names=[...DEFAULT_NAMES];(d.names||[]).forEach((x,i)=>{if(x)names[i]=x});
   const g=d.game;const len=LENGTHS.includes(g.len)?g.len:30;
   TILES=buildTiles(len,g.seed||0);LAST=TILES.length-1;
-  S={teams:g.teams.map(t=>({name:t.name,members:cleanMembers(Array.isArray(t.members)&&t.members.length?t.members:t.member),memberIdx:Number.isInteger(t.memberIdx)?t.memberIdx:0,member:cleanMember(t.member),ci:t.ci,color:TEAM_COLORS[t.ci],pos:Math.min(t.pos,LAST),money:t.money,done:t.done||0,job:t.job||null,skip:!!t.skip,double:!!t.double,props:(t.props||[]).filter(id=>PROP[id]),helps:Object.assign({half:true,ask:true},t.helps||{}),st:t.st&&typeof t.st==='object'?t.st:{}})),
+  S={teams:g.teams.map(t=>({name:t.name,members:(()=>{const ms=cleanMembers(t.members);return ms.length?ms:cleanMembers(t.member);})(),memberIdx:Number.isInteger(t.memberIdx)?t.memberIdx:0,member:'',ci:t.ci,color:TEAM_COLORS[t.ci],pos:Math.min(t.pos,LAST),money:t.money,done:t.done||0,job:t.job||null,skip:!!t.skip,double:!!t.double,props:(t.props||[]).filter(id=>PROP[id]),helps:Object.assign({half:true,ask:true},t.helps||{}),st:t.st&&typeof t.st==='object'?t.st:{}})),
      turn:g.turn,finished:g.finished||0,again:!!g.again,over:false,busy:false,last:null,q:null,len,
      levels:(g.levels||LEVELS).filter(l=>LV[l]),cefrLevels:(g.cefrLevels||CEFR_LEVELS).filter(l=>CEFR_LV[l]),cefrLog:Array.isArray(g.cefrLog)?g.cefrLog:[],qtime:QTIMES.includes(g.qtime)?g.qtime:20,misses:Array.isArray(g.misses)?g.misses:[],bomb:Object.assign(newBomb(true),g.bomb||{}),bombDone:false,bombMoved:false,seed:g.seed||0,opts:Object.assign({steal:true,bet:true,half:true,ask:true,sorry:true,read:true,mover:'wheel',diceN:1,zoom:true,framework:'jlpt'},g.opts||{}),talkScenes:(Array.isArray(g.talkScenes)?g.talkScenes:ALL_TALK).filter(x=>TALK_SCENES[x]),unit:g.unit||'oku',readThemes:(Array.isArray(g.readThemes)?g.readThemes:READ_TILE_THEMES).filter(x=>READ_NAME[x])};
+  S.teams.forEach(t=>{t.memberIdx=memberIdxOf(t);t.member=currentMember(t);}); // 旧セーブの「北村、田中、佐藤」1人扱いを担当1人の表示に正規化
   S.opts.diceN=1; // サイコロ×2は設定からチャンスカードへ移したため、旧セーブの×2は×1に読み替える
   if(S.bomb.team>=S.teams.length||(S.bomb.team>=0&&S.teams[S.bomb.team].done))S.bomb.team=-1;
   if(!S.levels.length)S.levels=[...LEVELS];if(!S.cefrLevels.length)S.cefrLevels=[...CEFR_LEVELS];if(S.opts.framework!=='cefr')S.opts.framework='jlpt';
@@ -3151,7 +3155,7 @@ function buildSettings(){
   const seg=$('countSeg');seg.querySelectorAll('button').forEach(b=>b.remove());
   [1,2,3,4,5].forEach(n=>{const b=document.createElement('button');b.type='button';b.textContent=n===1?'ソロ':n;b.setAttribute('aria-pressed',S.teams.length===n);
     b.addEventListener('click',()=>{if(S.busy)return;newGame(n);save();});seg.appendChild(b);});
-  $('names').innerHTML=S.teams.map((t,i)=>`<div class="namerow"><input id="nm${i}" value="${esc(t.name)}" maxlength="10" aria-label="チーム${i+1}の名前" placeholder="チーム名"><input id="mem${i}" value="${esc(membersText(t))}" maxlength="80" aria-label="チーム${i+1}のみんなの名前" placeholder="みんなの名前（例：北村、田中、佐藤）"></div>`).join('');
+  $('names').innerHTML=S.teams.map((t,i)=>`<div class="namerow"><input id="nm${i}" value="${esc(t.name)}" maxlength="10" aria-label="チーム${i+1}の名前" placeholder="チーム名"><input id="mem${i}" value="${esc(membersText(t))}" maxlength="80" aria-label="チーム${i+1}のみんなの名前" placeholder="みんなの名前・5人まで（例：北村、田中、佐藤）"></div>`).join('');
   S.teams.forEach((t,i)=>$('nm'+i).addEventListener('input',e=>{names[t.ci]=e.target.value||DEFAULT_NAMES[t.ci];t.name=names[t.ci];render();rmtPublish();rmtPublishMeta();rmtSyncMemberInputs();rmtRefreshLabels();}));
   S.teams.forEach((t,i)=>$('mem'+i).addEventListener('input',e=>{setMembers(t,e.target.value);render();rmtPublish();rmtPublishMeta();rmtSyncMemberInputs();rmtRefreshLabels();}));
   S.teams.forEach((t,i)=>{$('nm'+i).addEventListener('change',()=>{if(idle())save()});$('mem'+i).addEventListener('change',e=>{e.target.value=membersText(t);if(idle())save()});});
@@ -3418,7 +3422,7 @@ async function rmtCreateRoom(){
   rmtFb.onValue(rmtRef('presence'),snap=>{rmtPresence=snap.val()||{};
     let changed=false;
     S.teams.forEach((t,i)=>{const pr=rmtPresence[i];if(!pr)return;
-      const ms=Array.isArray(pr.members)?cleanMembers(pr.members):(pr.name?cleanMembers(pr.name):[]);
+      const ms=pr.members?cleanMembers(pr.members):(pr.name?cleanMembers(pr.name):[]);
       if(ms.length&&ms.join('、')!==membersText(t)){setMembers(t,ms);changed=true;}});
     if(changed){render();rmtPublish();rmtPublishMeta();rmtRefreshLabels();if(idle())save();}
     rmtStat();});
@@ -3445,8 +3449,8 @@ async function rmtCreateRoom(){
   rmtStat();
 }
 function rmtMembersHTML(){
-  return `<div class="rmtmembers"><p style="margin:0;font-weight:700">チームみんなの名前（先生が入れてもOK）<br><small>「北村、田中、佐藤」のように入れてね。番ごとに答える人が替わります</small></p>`+
-    S.teams.map((t,i)=>`<label>${esc(t.name)}<input id="rmtMem${i}" value="${esc(membersText(t))}" maxlength="80" placeholder="例：北村、田中、佐藤" aria-label="${esc(t.name)}のみんなの名前"></label>`).join('')+`</div>`;
+  return `<div class="rmtmembers"><p style="margin:0;font-weight:700">チームみんなの名前（先生が入れてもOK）<br><small>「北村、田中、佐藤」のように、1チーム5人まで入れてね。番ごとに答える人が替わります</small></p>`+
+    S.teams.map((t,i)=>`<label>${esc(t.name)}<input id="rmtMem${i}" value="${esc(membersText(t))}" maxlength="80" placeholder="例：北村、田中、佐藤（5人まで）" aria-label="${esc(t.name)}のみんなの名前"></label>`).join('')+`</div>`;
 }
 function rmtWireMembers(){
   S.teams.forEach((t,i)=>{const el=$('rmtMem'+i);if(!el)return;
@@ -3503,9 +3507,9 @@ async function rmtPhoneInit(){
       <p class="msg">📱 すごろくリモコン</p>
       ${code?`<p class="msg">ルーム ${esc(code)}</p>`:`<p class="msg">ルームコード（4けた）</p><input id="rmtCodeIn" inputmode="numeric" maxlength="4" placeholder="1234">`}
       ${err?`<p class="err">${esc(err)}</p>`:''}
-      <p class="msg">チームみんなの名前</p>
+      <p class="msg">チームみんなの名前（5人まで）</p>
       <input id="rmtMyName" class="namein" maxlength="80" placeholder="例：北村、田中、佐藤" value="${esc(sessionStorage.getItem('rmt-members')||sessionStorage.getItem('rmt-name')||'')}">
-      <p class="msg"><small>「、」で分けて入れてね。番ごとに答える人が替わります（入力は代表のスマホだけ）</small></p>
+      <p class="msg"><small>「、」で分けて、5人まで入れてね。番ごとに答える人が替わります（入力は代表のスマホだけ）</small></p>
       <div id="rmtTeams" style="display:flex;flex-direction:column;gap:12px"></div>
       ${code?'':'<button class="tbtn2" type="button" id="rmtGo">参加する</button>'}
     </div>`;
@@ -3581,7 +3585,7 @@ async function rmtPhoneInit(){
     }else{
       body='<p class="msg">🎲 次の問題を待ってね</p>';
     }
-    const editHTML=editingNames?`<p class="msg">チームみんなの名前</p>
+    const editHTML=editingNames?`<p class="msg">チームみんなの名前（5人まで）</p>
       <input id="rmtEditNames" class="namein" maxlength="80" placeholder="例：北村、田中、佐藤" value="${esc(nameDraft)}">
       <button class="tbtn2" type="button" id="rmtSaveNames">名前を保存する</button>
       <button class="tbtn2" type="button" id="rmtCancelNames" style="font-size:18px;opacity:.7">やめる</button>`:'';
