@@ -281,6 +281,8 @@ h1 small{display:block;font-family:var(--f-body);font-weight:700;font-size:clamp
 .judge .lab{font-weight:900;font-size:clamp(14px,1.3vw,26px)}
 .jbtn{font-family:var(--f-body);font-weight:900;letter-spacing:.04em;font-size:clamp(21px,2.3vw,44px);border:0;border-radius:16px;padding:.4em .9em;color:#fff}
 .jbtn.j3{background:var(--ok)} .jbtn.j2{background:var(--lv2)} .jbtn.j1{background:var(--muted)}
+.judge .jbtn{flex:1 1 220px;padding:.55em .9em}
+.jbtn.j-ok{background:var(--ok)} .jbtn.j-ng{background:var(--ng)}
 
 .tsit{margin:0;font-weight:900;font-size:clamp(19px,2vw,38px);line-height:1.55}
 .regtag{display:inline-block;border-radius:8px;padding:1px 10px;font-weight:900;font-size:.85em;color:#fff;background:var(--muted)}
@@ -1767,7 +1769,7 @@ function chooseLevel(tm,tile,kind,title,prizes,cb){
   if(levels.length===1){cb(levels[0]);return;}
   openCard(`${head(tile,tm,kind)}<h2 class="ttl">${title}</h2><p class="desc">レベルを選ぼう</p>
     <div class="lvl">${levels.map(lv=>{const [w,l]=prizes(lv);const meta=cefr?CEFR_LV[lv]:LV[lv];const label=cefr?meta.label:lv;
-      const small=l===0?`◎ ${sign(w)}／△ なし`:`○ ${sign(w)}　× ${sign(l)}`;
+      const small=l===0?`⭕ できた ${sign(w)}／❌ できなかった なし`:`○ ${sign(w)}　× ${sign(l)}`;
       return `<button class="lvbtn${cefr?' cefr-lv':''}" type="button" data-lv="${lv}" style="--lc:${meta.c}">${label}<small>${small}</small></button>`}).join('')}</div>`,STAGES[tile.s].c);
   const btns=document.querySelectorAll('.lvbtn');
   btns.forEach(b=>b.addEventListener('click',()=>cb(b.dataset.lv),{once:true}));
@@ -1791,7 +1793,7 @@ function land(tm,chain){
     if(tile.a>0&&S.opts.read){
       const pay=[0,Math.max(1,Math.round(tile.a/3)),tile.a,tile.a*2];
       readChallenge(tm,tile,tile.l,`${tile.d} 文を読みがななしで読んでみよう。上手に読めたら、もらえるお金が増えます。`,READ_THEME[tile.l]||'any',
-        `◎ ${sign(pay[3])}／○ ${sign(pay[2])}／△ ${sign(pay[1])}`,
+        `⭕ できた ${sign(pay[3])}／❌ できなかった ${sign(pay[1])}`,
         j=>{tm.money+=pay[j];render();j>=2?sfx.fan():sfx.coin();
           $('after').innerHTML=verdictHTML(j>=2?'ok':'neutral',['','少しだけもらえた','もらえた！','たくさんもらえた！'][j],pay[j],'');foot($('after'));});
       return;}
@@ -1822,7 +1824,7 @@ function land(tm,chain){
       const others=S.teams.filter(t=>t!==tm),solo=!others.length;
       const per=[0,1,2,3],soloPay=[0,1,3,6];
       readChallenge(tm,tile,'結婚おめでとう！','結婚式のスピーチを、読みがななしで読んでみよう。上手に読めたら、ご祝儀が増えます。','marry',
-        solo?`◎ ${sign(soloPay[3])}／○ ${sign(soloPay[2])}／△ ${sign(soloPay[1])}`:`ご祝儀は1チームから ◎ ${amt(per[3])}／○ ${amt(per[2])}／△ ${amt(per[1])}`,
+        solo?`⭕ できた ${sign(soloPay[3])}／❌ できなかった ${sign(soloPay[1])}`:`ご祝儀は1チームから ⭕ できた ${amt(per[3])}／❌ できなかった ${amt(per[1])}`,
         j=>{let got;if(solo){got=soloPay[j];}else{others.forEach(t=>t.money-=per[j]);got=per[j]*others.length;}
           tm.money+=got;render();j>=2?sfx.fan():sfx.coin();
           $('after').innerHTML=verdictHTML(j>=2?'ok':'neutral',['','ご祝儀は少しだけ…','ご祝儀をもらった！','すばらしいスピーチ！ ご祝儀がたくさん！'][j],got,solo?'':'ほかのチームからのご祝儀です');foot($('after'));});
@@ -1944,7 +1946,7 @@ async function jobRoulette(tm,ok){
 /* shop: buy one of three properties (Momotetsu-style) */
 function shop(tm,tile){
   if(S.opts.read){
-    readChallenge(tm,tile,tile.l,'買う前に、物件の説明や契約書を読みがななしで読もう。上手に読めたら、値引きしてもらえます。','shop','◎ 2割引き／○ 1割引き／△ 値引きなし',
+    readChallenge(tm,tile,tile.l,'買う前に、物件の説明や契約書を読みがななしで読もう。上手に読めたら、値引きしてもらえます。','shop','⭕ できた 2割引き／❌ できなかった 値引きなし',
       j=>{const off=[0,0,.1,.2][j];
         $('after').innerHTML=verdictHTML(j>=2?'ok':'neutral',['','値引きはなし','1割引きしてもらえた！','2割引きしてもらえた！'][j],0,'');
         $('after').insertAdjacentHTML('beforeend','<div class="foot"><button class="next" type="button" id="toShop">物件を見る</button></div>');
@@ -2481,18 +2483,28 @@ function talkBody(item,who,reg){
     <p class="ivhint hline" id="hint2Txt" hidden><span class="htag">ヒント2</span>${hintFull(item.h)}</p>
     <div class="qtimer" id="qtimer" hidden><div class="tbar"><i></i></div><span class="tnum">0</span></div>`;
 }
-function judgeHTML(labels){
+/* 先生判定（テレビ画面だけ。スマホ側には判定ボタンを出さない）:
+   「できた」=従来の◎、「できなかった」=従来の△として既存の賞金・統計・予想精算に流す */
+function judgeHTML(){
   return `<div class="judge" id="judge"><span class="lab">${judgeWho()}</span>
-    <button type="button" class="jbtn j3" data-j="3">${labels[3]}</button><button type="button" class="jbtn j2" data-j="2">${labels[2]}</button><button type="button" class="jbtn j1" data-j="1">${labels[1]}</button></div>`;
+    <button type="button" class="jbtn j-ok" data-j="3">⭕ できた</button><button type="button" class="jbtn j-ng" data-j="1">❌ できなかった</button></div>`;
+}
+/* 先生判定のときに予想（正解／不正解）を精算し、スマホへ結果だけ送る */
+function settleJudgeBets(ok){
+  const br=settleBets(ok);rmtPhase('done',null,{ok});render();
+  if(!br)return;const a=$('after');if(!a)return;
+  const f=a.querySelector('.foot');
+  if(f)f.insertAdjacentHTML('beforebegin',br);else a.insertAdjacentHTML('beforeend',br);
 }
 function wireTalk(secs,onJudge){
   S.q.hint=0;
   const used=()=>{const j=$('judge');if(!j)return;let t=j.querySelector('.hused');if(!t){t=document.createElement('span');t.className='hused';j.appendChild(t);}t.textContent=`ヒント${S.q.hint}を使った`;};
   $('hint1Btn').addEventListener('click',()=>{$('hint1Txt').hidden=false;$('hint1Btn').remove();$('hint2Btn').hidden=false;S.q.hint=1;used();sfx.card();});
   $('hint2Btn').addEventListener('click',()=>{$('hint2Txt').hidden=false;$('hint1Txt').hidden=true;$('hint2Btn').remove();S.q.hint=2;used();sfx.card();});
-  armGate(()=>{if(secs)startAnswerTimer(()=>{sfx.bell();toast('時間です！ 先生、判定してください',true);},secs);document.querySelector('.jbtn').focus();});
+  armGate(()=>{rmtPhase('talk');const bs=$('betsum');if(bs)bs.innerHTML=betSummary();if(secs)startAnswerTimer(()=>{sfx.bell();toast('時間です！ 先生、判定してください',true);},secs);document.querySelector('.jbtn').focus();});
   document.querySelectorAll('.jbtn').forEach(b=>b.addEventListener('click',()=>{
-    if(S.q.judged)return;S.q.judged=true;stopAnswerTimer();$('judge').remove();onJudge(+b.dataset.j);
+    if(S.q.judged)return;S.q.judged=true;stopAnswerTimer();$('judge').remove();
+    const j=+b.dataset.j;onJudge(j);settleJudgeBets(j>=2);
   }));
 }
 function talk(tm,tile){
@@ -2501,10 +2513,11 @@ function talk(tm,tile){
   const sc=TALK_SCENES[scene],item=drawTalk(scene),who=item.w||sc.who,secs=S.qtime?Math.max(30,S.qtime):0;
   const isIv=scene==='uni'||scene==='arbeit';
   const title=tile.scene==='any'?`会話チャレンジ：${sc.n}`:tile.l;
-  S.q={talk:true,started:false};
+  S.q={talk:true,started:false,bets:{}};
   openCard(`${head(tile,tm,isIv?KIND.iv:KIND.talk)}<h2 class="ttl">${title}</h2>
-    <div class="gate" id="gate"><button type="button" class="gatebtn" id="gateBtn">${isIv?'面接':'会話'}スタート！</button><span class="gatehint">先生＝「${who}」役・<span class="regtag r-${REG_CLASS[sc.reg]}">${sc.reg}</span>${secs?`・⏱ ${secs}秒`:''}</span></div>
-    <div class="qbody" id="qbody" hidden>${talkBody(item,who,sc.reg)}${judgeHTML(isIv?['','△ がんばろう','○ まあまあ','◎ よくできた']:['','△ もう少し','○ 通じた','◎ ばっちり'])}</div><div id="after"></div>`,STAGES[tile.s].c);
+    <div class="gate" id="gate">${betHTML(tm)}<button type="button" class="gatebtn" id="gateBtn">${isIv?'面接':'会話'}スタート！</button><span class="gatehint">先生＝「${who}」役・<span class="regtag r-${REG_CLASS[sc.reg]}">${sc.reg}</span>${secs?`・⏱ ${secs}秒`:''}</span></div>
+    <div class="qbody" id="qbody" hidden><div id="betsum"></div>${talkBody(item,who,sc.reg)}${judgeHTML()}</div><div id="after"></div>`,STAGES[tile.s].c);
+  wireBets();rmtBegin(tm,'consult');
   wireTalk(secs,j=>{
     let label,money=0,note='';
     if(scene==='uni'){money=[0,0,3,6][j];label=['','不合格… 次はがんばろう','補欠で合格！','合格！ 奨学金ももらえた！'][j];}
@@ -2521,10 +2534,11 @@ function talk(tm,tile){
 // bad event: show the loss, then an apology/excuse can reduce it
 function sorryChallenge(tm,tile){
   const item=SORRY[tile.l]||pickOne(SORRY_ANY),loss=tile.a,half=-Math.ceil(Math.abs(loss)/2),secs=S.qtime?Math.max(30,S.qtime):0;
-  S.q={talk:true,started:false};sfx.ng();
+  S.q={talk:true,started:false,bets:{}};sfx.ng();
   openCard(`${head(tile,tm,KIND.sorry)}<h2 class="ttl">${tile.l}</h2><p class="desc">${tile.d} このままだと <b style="color:var(--ng)">${sign(loss)}</b>。上手に謝ったり言い訳したりできたら、損が減ります。</p>
-    <div class="gate" id="gate"><button type="button" class="gatebtn" id="gateBtn">おわびスタート！</button><span class="gatehint">相手：${item.who}・<span class="regtag r-${REG_CLASS[item.reg]}">${item.reg}</span>・◎ 損なし／○ ${sign(half)}／△ ${sign(loss)}</span></div>
-    <div class="qbody" id="qbody" hidden>${talkBody(item,item.who,item.reg)}${judgeHTML(['','△ もう少し','○ まあまあ','◎ 許してもらえた'])}</div><div id="after"></div>`,STAGES[tile.s].c);
+    <div class="gate" id="gate">${betHTML(tm)}<button type="button" class="gatebtn" id="gateBtn">おわびスタート！</button><span class="gatehint">相手：${item.who}・<span class="regtag r-${REG_CLASS[item.reg]}">${item.reg}</span>・できた 損なし／できなかった ${sign(loss)}</span></div>
+    <div class="qbody" id="qbody" hidden><div id="betsum"></div>${talkBody(item,item.who,item.reg)}${judgeHTML()}</div><div id="after"></div>`,STAGES[tile.s].c);
+  wireBets();rmtBegin(tm,'consult');
   wireTalk(secs,j=>{
     addStat(tm,'sorry',j>=2);const d=[0,loss,half,0][j];tm.money+=d;render();j===3?sfx.ok():sfx.ng();
     const label=['','許してもらえなかった…','少しだけ許してもらえた','許してもらえた！ 損はなし！'][j];
@@ -2567,22 +2581,22 @@ function drawRead(theme){
   const pool=READ[theme].filter(x=>S.levels.includes(x[0]));
   return pickOne(pool.length?pool:READ[theme]);
 }
-// shows a passage to read aloud; onJudge(j) gets 3/2/1 and must fill #after
+// shows a passage to read aloud; onJudge(j) gets 3 (できた) / 1 (できなかった) and must fill #after
 function readChallenge(tm,tile,title,desc,theme,payLabels,onJudge){
   const [lv,text,fq]=drawRead(theme);
-  S.q={read:true,started:false};
+  S.q={read:true,started:false,bets:{}};
   openCard(`${head(tile,tm,KIND.read)}<h2 class="ttl">${title}</h2><p class="desc">${desc}</p>
-    <div class="gate" id="gate"><button type="button" class="gatebtn" id="gateBtn">音読スタート！</button><span class="gatehint">${lvTag(lv)}読みがなはありません・${payLabels}</span></div>
-    <div class="qbody" id="qbody" hidden><p class="readtxt" id="readTxt">${plainText(text)}</p>
-      <div class="judge" id="judge"><span class="lab">${judgeWho()}</span>
-        <button type="button" class="jbtn j3" data-j="3">◎ すらすら読めた</button><button type="button" class="jbtn j2" data-j="2">○ だいたい読めた</button><button type="button" class="jbtn j1" data-j="1">△ 読めなかった</button></div></div>
+    <div class="gate" id="gate">${betHTML(tm)}<button type="button" class="gatebtn" id="gateBtn">音読スタート！</button><span class="gatehint">${lvTag(lv)}読みがなはありません・${payLabels}</span></div>
+    <div class="qbody" id="qbody" hidden><div id="betsum"></div><p class="readtxt" id="readTxt">${plainText(text)}</p>
+      ${judgeHTML()}</div>
     <div id="after"></div>`,STAGES[tile.s].c);
-  armGate(()=>{document.querySelector('.jbtn').focus();});
+  wireBets();rmtBegin(tm,'consult');
+  armGate(()=>{rmtPhase('talk');const bs=$('betsum');if(bs)bs.innerHTML=betSummary();document.querySelector('.jbtn').focus();});
   document.querySelectorAll('.jbtn').forEach(b=>b.addEventListener('click',()=>{
     if(S.q.judged)return;S.q.judged=true;$('judge').remove();
     $('readTxt').innerHTML=rubyText(text);$('readTxt').classList.add('ruby');
     if(fq)$('readTxt').insertAdjacentHTML('afterend',`<p class="ivhint hline"><span class="htag">${READ_FQ[theme]||'質問'}</span>${esc(fq)}</p>`);
-    addStat(tm,'read',+b.dataset.j>=2);onJudge(+b.dataset.j);
+    const j=+b.dataset.j;addStat(tm,'read',j>=2);onJudge(j);settleJudgeBets(j>=2);
   }));
 }
 const judgeWho=()=>S.teams.length===1?'判定（自分で、または先生が）':'先生の判定';
@@ -2632,7 +2646,7 @@ const READ_DESC={univ:'大学の面接では、文章を声に出して読ませ
 const READ_FQ={univ:'面接官の質問',life:'内容の質問'};
 function readTile(tm,tile){
   const theme=pickOne(S.readThemes&&S.readThemes.length?S.readThemes:READ_TILE_THEMES),pay=[0,0,2,5];
-  readChallenge(tm,tile,`音読チャレンジ：${READ_NAME[theme]}`,READ_DESC[theme],theme,`◎ ${sign(pay[3])}／○ ${sign(pay[2])}／△ なし`,
+  readChallenge(tm,tile,`音読チャレンジ：${READ_NAME[theme]}`,READ_DESC[theme],theme,`⭕ できた ${sign(pay[3])}／❌ できなかった なし`,
     j=>{tm.money+=pay[j];render();j>=2?sfx.ok():sfx.ng();
       $('after').innerHTML=verdictHTML(j>=2?'ok':'ng',['','もう少し練習しよう','よく読めた！','すらすら読めた！'][j],pay[j],'');foot($('after'));});
 }
@@ -2645,7 +2659,7 @@ const CEFR_LEVELS=['B1','B2','C1'];
 const CEFR_LV={B1:{m:1,c:'var(--lv3)',label:'B1（N3〜N2）',battle:5},B2:{m:1.5,c:'var(--lv2)',label:'B2（N2〜N1）',battle:7},C1:{m:2.5,c:'var(--lv1)',label:'C1（N1上位・挑戦）',battle:10}};
 const CEFR_SKILLS={talk:{n:'💬 会話',c:'var(--k-iv)'},listen:{n:'🎧 聴解',c:'var(--k-battle)'},read:{n:'📖 読解',c:'var(--k-read)'},lang:{n:'🔤 ことば',c:'var(--k-g)'}};
 const cq=(id,level,skill,scene,canDo,thinkPrompt,task,script,choices,explain)=>({id,mode:'cefr',level,skill,scene,canDo,thinkPrompt,task,stimulus:{script},choices,explain,timeSec:skill==='listen'?120:90,source:'書き下ろし（サンナ側作成・盲検未実施）'});
-const ct=(id,level,scene,canDo,thinkPrompt,situation,partner,task,followUp,hint)=>({id,mode:'cefr',level,skill:'talk',scene,canDo,thinkPrompt,task,stimulus:{script:situation},partner,followUp,hint,choices:[],explain:'課題を達成し、追加質問にも答えられたら◎。',timeSec:90,source:'書き下ろし（サンナ側作成・盲検未実施）'});
+const ct=(id,level,scene,canDo,thinkPrompt,situation,partner,task,followUp,hint)=>({id,mode:'cefr',level,skill:'talk',scene,canDo,thinkPrompt,task,stimulus:{script:situation},partner,followUp,hint,choices:[],explain:'課題を達成し、追加質問にも答えられたら「できた」。',timeSec:90,source:'書き下ろし（サンナ側作成・盲検未実施）'});
 const CEFR_BANK=[
 /* ===== B1 会話 ===== */
 ct('talk-b1-1','B1','病院・薬局','症状を説明し、薬の飲み方を確認できる','まずチームで予想して。何を伝えて、何を聞けばいい？','昨日から熱があって、のどが痛いです。病院で薬をもらいましたが、飲み方をよく聞けませんでした。','受付の人','今日はどうされましたか。','薬にアレルギーはありますか。','「昨日から熱が[あって]、のども[痛いんです]。この薬は、いつ[飲めばいいですか]」'),
@@ -2818,13 +2832,13 @@ function cefrSteal(tm,Q,stealWin,html,then){
   $('noSteal').addEventListener('click',()=>{S.q.stealer=null;resolve(false);});
   S.q.handler=b=>{if(!S.q.stealer||S.q.stealDone)return;resolve(b.dataset.v===S.q.correct,b);};
 }
-/* 参照枠の会話: 相談 → やりとり → 追加質問 → ◎○△判定 */
+/* 参照枠の会話: 相談 → やりとり → 追加質問 → 先生判定（できた／できなかった） */
 function cefrTalk(tm,tile){
   chooseLevel(tm,tile,CEFR_SKILLS.talk,tile.l,lv=>[cefrWin(4,lv,'talk'),0],lv=>{
     const Q=drawCefr(lv,'talk');S.q={...Q,talk:true,started:false,bets:{}};
     const pay=[0,0,Math.max(1,Math.round(2*CEFR_LV[lv].m*1.2)),cefrWin(4,lv,'talk')];
     openCard(`${head(tile,tm,CEFR_SKILLS.talk)}
-      <p class="inst">${cefrBadges(Q)}<span class="prize">◎ <b>${sign(pay[3])}</b>　○ <b>${sign(pay[2])}</b></span></p>
+      <p class="inst">${cefrBadges(Q)}<span class="prize">⭕ できた <b>${sign(pay[3])}</b></span></p>
       <p class="tsit">${esc(Q.stimulus.script)}</p>
       ${thinkHTML(Q,tm)}
       <div class="qbody" id="qbody" hidden>
@@ -2833,7 +2847,7 @@ function cefrTalk(tm,tile){
         <div class="followup"><span class="htag">追加質問</span><p>「${esc(Q.followUp)}」</p></div>
         <div class="thint"><button type="button" class="scriptbtn" id="cefrHintBtn">ヒント${lv==='B1'?'':'（賞金半分）'}</button></div>
         <p class="ivhint hline" id="cefrHintTxt" hidden><span class="htag">ヒント</span>${esc(Q.hint).replace(/\[(.+?)\]/g,'<b class="hkey">$1</b>')}</p>
-        ${judgeHTML(['','△ もう少し','○ 通じた','◎ ばっちり'])}
+        ${judgeHTML()}
       </div>
       <div id="after"></div>`,STAGES[tile.s].c);
     wireBets();startThinkTimer();rmtBegin(tm,'consult');
