@@ -159,7 +159,8 @@ h1 small{display:block;font-family:var(--f-body);font-weight:700;font-size:clamp
 .seg button,.ghost{border:2px solid var(--line);background:transparent;color:var(--ink);border-radius:10px;padding:5px 12px;font-weight:700;font-size:inherit}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .ghost.warn{border-color:var(--ng);color:var(--ng)}
-.names{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.names{display:grid;grid-template-columns:1fr;gap:6px}
+.names .namerow{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .names input{width:100%;min-width:0;font:inherit;font-weight:700;padding:5px 8px;border-radius:8px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
 .hint{color:var(--muted);font-size:clamp(11px,.75vw,14px);margin:0;line-height:1.6}
 
@@ -512,6 +513,9 @@ body.bigview .card{width:100%;border-radius:18px}
 .rmtjoined{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-weight:900}
 .rmtjoined span{border:3px solid var(--line);border-radius:999px;padding:.15em .8em;color:var(--muted)}
 .rmtjoined span.on{border-color:var(--ok);color:var(--ok)}
+.rmtmembers{display:flex;flex-direction:column;gap:8px;width:100%}
+.rmtmembers label{display:grid;grid-template-columns:7em 1fr;align-items:center;gap:8px;font-weight:900;text-align:left}
+.rmtmembers input{font:inherit;font-weight:700;padding:6px 10px;border-radius:10px;border:3px solid var(--line);background:var(--bg);color:var(--ink);min-width:0;width:100%}
 .rmtphone{position:fixed;inset:0;background:var(--bg);color:var(--ink);z-index:95;overflow:auto;padding:16px}
 .rmtphone .inner{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
 .rmtphone .card2{background:var(--surface);border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:16px}
@@ -526,6 +530,7 @@ body.bigview .card{width:100%;border-radius:18px}
 .rmtphone .bet button[aria-pressed="true"]{border-color:var(--accent);background:#fff3ea}
 .rmtphone .tbtn2{font:inherit;font-weight:900;font-size:clamp(22px,6vw,32px);border-radius:18px;border:4px solid var(--line);background:var(--surface);color:var(--ink);padding:.4em;cursor:pointer}
 .rmtphone input{font:inherit;font-weight:900;font-size:40px;text-align:center;letter-spacing:.3em;border:4px solid var(--line);border-radius:18px;padding:.2em;width:100%;background:var(--surface);color:var(--ink)}
+.rmtphone input.namein{font-size:28px;letter-spacing:normal;padding:.3em .5em}
 .rmtphone .err{color:var(--ng);font-weight:900;text-align:center;margin:0}
 
 @media (max-width:900px){
@@ -1141,6 +1146,8 @@ const amt=m=>fmtMan(Math.abs(m)*unitMul());
 const yen=m=>(m<0?'−':'')+amt(m)+'円';
 const sign=m=>(m>=0?'+':'−')+amt(m)+'円';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cleanMember=v=>String(v||'').trim().replace(/さん$/,'').slice(0,12);
+const displayName=tm=>{if(!tm)return '';const m=cleanMember(tm.member);return m?`${tm.name} ${m}さん`:tm.name;};
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait=ms=>new Promise(r=>setTimeout(r,reduce?Math.min(ms,80):ms));
 const propValue=tm=>(tm.props||[]).reduce((s,id)=>s+(PROP[id]?PROP[id].p:0),0);
@@ -1219,7 +1226,7 @@ function newer(a,b){if(!isGame(a))return isGame(b)?b:null;if(!isGame(b))return a
 function snapshotData(){
   return {v:5,savedAt:new Date().toISOString(),names,
     game:{readThemes:S.readThemes,unit:S.unit,seed:S.seed,opts:S.opts,talkScenes:S.talkScenes,bomb:S.bomb,turn:S.turn,finished:S.finished,again:S.again,over:S.over,levels:S.levels,cefrLevels:S.cefrLevels,cefrLog:(S.cefrLog||[]).slice(-120),len:S.len,qtime:S.qtime,misses:S.misses.slice(-80),
-      teams:S.teams.map(t=>({name:t.name,ci:t.ci,pos:t.pos,money:t.money,done:t.done,job:t.job,skip:t.skip,double:t.double,props:t.props,helps:t.helps,st:t.st||{}}))}};
+      teams:S.teams.map(t=>({name:t.name,member:cleanMember(t.member),ci:t.ci,pos:t.pos,money:t.money,done:t.done,job:t.job,skip:t.skip,double:t.double,props:t.props,helps:t.helps,st:t.st||{}}))}};
 }
 function save(){
   if(!curSlot)return;
@@ -1236,8 +1243,8 @@ function slotInfo(d){
   const g=d.game;const ranked=[...g.teams].sort((a,b)=>(b.money+propValue(b))-(a.money+propValue(a)));
   const top=ranked[0];const far=Math.max(...g.teams.map(t=>t.pos));const len=g.len||30;
   const lv=(g.opts&&g.opts.framework==='cefr')?('参照枠 '+((g.cefrLevels&&g.cefrLevels.length?g.cefrLevels:CEFR_LEVELS).join('・'))):(g.levels&&g.levels.length?g.levels:LEVELS).join('・');
-  if(g.over)return `<span>終了したゲーム</span><small>${fmtTime(d.savedAt)}・${g.teams.length}チーム・1位 ${esc(top.name)}（${yen(top.money+propValue(top))}）</small>`;
-  return `<span>${g.teams.length}チーム・いちばん先は${far+1}／${len}マス目</span><small>${fmtTime(d.savedAt)}・${lv}・トップ ${esc(top.name)}（${yen(top.money+propValue(top))}）</small>`;
+  if(g.over)return `<span>終了したゲーム</span><small>${fmtTime(d.savedAt)}・${g.teams.length}チーム・1位 ${esc(displayName(top))}（${yen(top.money+propValue(top))}）</small>`;
+  return `<span>${g.teams.length}チーム・いちばん先は${far+1}／${len}マス目</span><small>${fmtTime(d.savedAt)}・${lv}・トップ ${esc(displayName(top))}（${yen(top.money+propValue(top))}）</small>`;
 }
 function segHTML(id,label,vals,cur,fmt=v=>v){return `<div class="seg" id="${id}"><b>${label}</b>${vals.map(v=>`<button type="button" data-v="${v}" aria-pressed="${v===cur}">${fmt(v)}</button>`).join('')}</div>`}
 function wireSeg(id,set){document.querySelectorAll('#'+id+' button').forEach(b=>b.addEventListener('click',()=>{set(b.dataset.v);
@@ -1283,14 +1290,14 @@ function restore(d,n){
   names=[...DEFAULT_NAMES];(d.names||[]).forEach((x,i)=>{if(x)names[i]=x});
   const g=d.game;const len=LENGTHS.includes(g.len)?g.len:30;
   TILES=buildTiles(len,g.seed||0);LAST=TILES.length-1;
-  S={teams:g.teams.map(t=>({name:t.name,ci:t.ci,color:TEAM_COLORS[t.ci],pos:Math.min(t.pos,LAST),money:t.money,done:t.done||0,job:t.job||null,skip:!!t.skip,double:!!t.double,props:(t.props||[]).filter(id=>PROP[id]),helps:Object.assign({half:true,ask:true},t.helps||{}),st:t.st&&typeof t.st==='object'?t.st:{}})),
+  S={teams:g.teams.map(t=>({name:t.name,member:cleanMember(t.member),ci:t.ci,color:TEAM_COLORS[t.ci],pos:Math.min(t.pos,LAST),money:t.money,done:t.done||0,job:t.job||null,skip:!!t.skip,double:!!t.double,props:(t.props||[]).filter(id=>PROP[id]),helps:Object.assign({half:true,ask:true},t.helps||{}),st:t.st&&typeof t.st==='object'?t.st:{}})),
      turn:g.turn,finished:g.finished||0,again:!!g.again,over:false,busy:false,last:null,q:null,len,
      levels:(g.levels||LEVELS).filter(l=>LV[l]),cefrLevels:(g.cefrLevels||CEFR_LEVELS).filter(l=>CEFR_LV[l]),cefrLog:Array.isArray(g.cefrLog)?g.cefrLog:[],qtime:QTIMES.includes(g.qtime)?g.qtime:20,misses:Array.isArray(g.misses)?g.misses:[],bomb:Object.assign(newBomb(true),g.bomb||{}),bombDone:false,bombMoved:false,seed:g.seed||0,opts:Object.assign({steal:true,bet:true,half:true,ask:true,sorry:true,read:true,mover:'wheel',diceN:1,zoom:true,framework:'jlpt'},g.opts||{}),talkScenes:(Array.isArray(g.talkScenes)?g.talkScenes:ALL_TALK).filter(x=>TALK_SCENES[x]),unit:g.unit||'oku',readThemes:(Array.isArray(g.readThemes)?g.readThemes:READ_TILE_THEMES).filter(x=>READ_NAME[x])};
   S.opts.diceN=1; // サイコロ×2は設定からチャンスカードへ移したため、旧セーブの×2は×1に読み替える
   if(S.bomb.team>=S.teams.length||(S.bomb.team>=0&&S.teams[S.bomb.team].done))S.bomb.team=-1;
   if(!S.levels.length)S.levels=[...LEVELS];if(!S.cefrLevels.length)S.cefrLevels=[...CEFR_LEVELS];if(S.opts.framework!=='cefr')S.opts.framework='jlpt';
   curSlot=n;slotsOpen=false;decks={};$('ov').hidden=true;
-  buildBoard();render();buildSettings();$('spinRes').textContent=`${S.teams[S.turn].name}の番から再開`;
+  buildBoard();render();buildSettings();$('spinRes').textContent=`${displayName(S.teams[S.turn])}の番から再開`;
   setSaveStat(`スロット${n}（${fmtTime(d.savedAt)}）から再開`);
 }
 function loadLocalSlots(){
@@ -1354,7 +1361,7 @@ function newGame(n,len,rand){
   if(rand===undefined)rand=!!(prev&&prev.seed);
   const seed=rand?newSeed():0;
   TILES=buildTiles(len,seed);LAST=TILES.length-1;
-  S={teams:Array.from({length:n},(_,i)=>({name:n===1&&names[0]===DEFAULT_NAMES[0]?'プレイヤー':names[i],ci:i,color:TEAM_COLORS[i],pos:0,money:10,done:0,job:null,skip:false,double:false,props:[],helps:{half:true,ask:true},st:{}})),
+  S={teams:Array.from({length:n},(_,i)=>({name:n===1&&names[0]===DEFAULT_NAMES[0]?'プレイヤー':names[i],member:prev&&prev.teams[i]?cleanMember(prev.teams[i].member):'',ci:i,color:TEAM_COLORS[i],pos:0,money:10,done:0,job:null,skip:false,double:false,props:[],helps:{half:true,ask:true},st:{}})),
      turn:0,busy:false,finished:0,last:null,over:false,again:false,q:null,len,seed,
      levels:prev&&prev.levels?prev.levels:[...LEVELS],cefrLevels:prev&&prev.cefrLevels?prev.cefrLevels:[...CEFR_LEVELS],cefrLog:[],qtime:prev?prev.qtime:20,misses:[],bomb:newBomb(prev&&prev.bomb?prev.bomb.on:true),bombDone:false,bombMoved:false,opts:Object.assign({steal:true,bet:true,half:true,ask:true,sorry:true,read:true,mover:'wheel',diceN:1,zoom:true,framework:'jlpt'},prev&&prev.opts||{}),talkScenes:prev&&prev.talkScenes?[...prev.talkScenes]:[...ALL_TALK],unit:prev&&prev.unit||'oku',readThemes:prev&&prev.readThemes?[...prev.readThemes]:[...READ_TILE_THEMES]};
   S.opts.diceN=1; // 旧設定のサイコロ×2を引き継がない（×2はチャンスカード専用）
@@ -1428,14 +1435,14 @@ function render(){
   document.querySelectorAll('.tile.hot').forEach(e=>e.classList.remove('hot'));
   S.teams.forEach((tm,i)=>{
     const t=document.createElement('span');t.className='tok'+(i===S.turn&&!S.over?' now':'');t.style.setProperty('--tc',tm.color);
-    t.textContent=tm.name.slice(0,1);t.title=tm.name;
+    t.textContent=tm.name.slice(0,1);t.title=displayName(tm);
     if(S.bomb.on&&S.bomb.team===i)t.insertAdjacentHTML('beforeend',`<span class="bmark">${bombSVG(S.bomb.king)}</span>`);
     $('tile'+tm.pos).querySelector('.tokens').appendChild(t);
   });
   document.querySelectorAll('.tile').forEach(t=>{if(+(t.dataset.tn||0)!==t.querySelectorAll('.tok').length)fitTile(t);});
   if(S.last!=null&&$('tile'+S.last))$('tile'+S.last).classList.add('hot');
   const cur=S.teams[S.turn];
-  $('turnDot').style.setProperty('--tc',cur.color);$('turnName').textContent=S.over?'ゲーム終了':cur.name;
+  $('turnDot').style.setProperty('--tc',cur.color);$('turnName').textContent=S.over?'ゲーム終了':displayName(cur);
   $('score').innerHTML=S.teams.map((tm,i)=>{
     const cash=tm.money<0?`<span class="debt">借金${amt(tm.money)}</span>`:`現金${amt(tm.money)}`;
     const prop=tm.props.length?`物件${tm.props.length}件`:'物件なし';
@@ -1443,7 +1450,7 @@ function render(){
     const flags=(S.bomb.on&&S.bomb.team===i?`<span class="flag bombf">${bombName()}</span>`:'')+(tm.double?'<span class="flag">2倍</span>':'')+(tm.skip?'<span class="flag rest">休み</span>':'')+(tm.done?`<span class="flag rest">${tm.done}着</span>`:'');
     const a=assets(tm);
     return `<div class="row${i===S.turn&&!S.over?' cur':''}"><span class="dot" style="--tc:${tm.color}"></span>
-    <div style="min-width:0"><div class="n">${esc(tm.name)}${flags}</div><span class="s">${cash}・${prop}・${job}${helpsLeft(tm)?`・助っ人${helpsLeft(tm)}`:''}</span></div>
+    <div style="min-width:0"><div class="n">${esc(displayName(tm))}${flags}</div><span class="s">${cash}・${prop}・${job}${helpsLeft(tm)?`・助っ人${helpsLeft(tm)}`:''}</span></div>
     <span class="m${a<0?' neg':''}">${yen(a)}</span></div>`}).join('');
   setSpinBtn();
   updateToolBtns();
@@ -1729,7 +1736,7 @@ function wheel2Spin(tm){
 }
 function pay(tm){
   const sal=tm.job?tm.job.sal:1,inc=propIncome(tm);tm.money+=sal+inc;sfx.coin();
-  toast(`給料日！ ${tm.name} ${sign(sal+inc)}`,false,inc?`給料${amt(sal)}＋物件${amt(inc)}`:`給料${amt(sal)}`);
+  toast(`給料日！ ${displayName(tm)} ${sign(sal+inc)}`,false,inc?`給料${amt(sal)}＋物件${amt(inc)}`:`給料${amt(sal)}`);
 }
 async function move(tm,n,chain){
   let left=n;
@@ -1754,7 +1761,7 @@ function drawQ(lv,cat){
   return {...Q,lv:Q.lv||lv,correct:Q.o[0],order:shuffle(Q.o)};
 }
 function head(tile,tm,kind){
-  return `<div class="head"><span class="stg">${STAGES[tile.s].n}</span>${kind?`<span class="kind" style="--kc:${kind.c}">${kind.n}</span>`:''}${tm?`<span class="who"><span class="dot" style="--tc:${tm.color}"></span>${esc(tm.name)}</span>`:''}</div>`;
+  return `<div class="head"><span class="stg">${STAGES[tile.s].n}</span>${kind?`<span class="kind" style="--kc:${kind.c}">${kind.n}</span>`:''}${tm?`<span class="who"><span class="dot" style="--tc:${tm.color}"></span>${esc(displayName(tm))}</span>`:''}</div>`;
 }
 function openCard(html,stageColor){stopAnswerTimer();const c=$('card'),b=$('cardBody');c.style.setProperty('--sc',stageColor);b.innerHTML=html;$('ov').hidden=false;b.scrollTop=0;
   // focusing a button at the bottom (e.g. 閉じる) would scroll the body down; start every dialog at the top
@@ -1782,7 +1789,7 @@ function land(tm,chain){
     S.finished++;tm.done=S.finished;const b=GOAL_BONUS[S.finished-1]||0;tm.money+=b;
     let bnote='';
     if(S.bomb.on&&S.bomb.team===S.teams.indexOf(tm)){const to=richest(tm);
-      if(to){S.bomb.team=S.teams.indexOf(to);if(!S.bomb.king)S.bomb.turns=0;bnote=`<p class="desc">${bombName()}は <b>${esc(to.name)}</b> にうつった！</p>`;}
+      if(to){S.bomb.team=S.teams.indexOf(to);if(!S.bomb.king)S.bomb.turns=0;bnote=`<p class="desc">${bombName()}は <b>${esc(displayName(to))}</b> にうつった！</p>`;}
       else{S.bomb.team=-1;bnote='<p class="desc">貧乏神はどこかへ行ってしまった。</p>';}}
     render();sfx.fan();
     const table=GOAL_BONUS.slice(0,S.teams.length).map((v,i)=>`<span class="${i===S.finished-1?'me':''}">${i+1}着 +${amt(v)}</span>`).join('');
@@ -1921,7 +1928,7 @@ function startQuiz(tm,tile,kind,lv,cat,title,desc,win,lose,onDone){
     document.querySelectorAll('.opt').forEach(o=>o.disabled=true);
     const sb=ok?speedBonus(win,frac):0;const d=ok?win+sb:lose;tm.money+=d;const br=settleBets(ok);
     render();ok?sfx.ok():sfx.ng();
-    addStat(tm,catOf(S.q),ok);if(!ok)recordMiss(S.q,[tm.name]);
+    addStat(tm,catOf(S.q),ok);if(!ok)recordMiss(S.q,[displayName(tm)]);
     const end=()=>{onDone?onDone(ok):foot($('after'));};
     if(!ok&&S.opts.steal&&S.teams.length>1){
       stealPhase(tm,win>0?Math.max(1,Math.ceil(win/2)):2,verdictHTML('ng',label,d,'')+br,end);return;
@@ -1980,10 +1987,10 @@ function battle(tm,tile){
     ${gateHTML(Q,true)}<div class="qbody" id="qbody" hidden>${quizHTML(Q,true)}<div class="pick" id="pick"></div></div><div id="after"></div>`,STAGES[tile.s].c);
   const finish=(html,miss,okVal)=>{if(S.q.done)return;S.q.done=true;rmtPhase('done',null,{ok:okVal==null?null:okVal});reveal();$('pick').innerHTML='';
     if(miss)recordMiss(S.q,miss);$('after').innerHTML=html;foot($('after'));};
-  const outNames=()=>S.teams.filter(t=>S.q.out.has(t)).map(t=>t.name);
+  const outNames=()=>S.teams.filter(t=>S.q.out.has(t)).map(t=>displayName(t));
   const renderPick=()=>{
     const left=S.teams.filter(t=>!S.q.out.has(t));
-    $('pick').innerHTML=`<span class="lab">✋ 手を挙げたチーム</span>`+left.map(t=>`<button class="tbtn" type="button" style="--tc:${t.color}" aria-pressed="${S.q.team===t}" data-i="${S.teams.indexOf(t)}"><span class="dot" style="--tc:${t.color}"></span>${esc(t.name)}</button>`).join('')+`<button class="tbtn none" type="button" id="noneBtn">だれもわからない</button>`;
+    $('pick').innerHTML=`<span class="lab">✋ 手を挙げたチーム</span>`+left.map(t=>`<button class="tbtn" type="button" style="--tc:${t.color}" aria-pressed="${S.q.team===t}" data-i="${S.teams.indexOf(t)}"><span class="dot" style="--tc:${t.color}"></span>${esc(displayName(t))}</button>`).join('')+`<button class="tbtn none" type="button" id="noneBtn">だれもわからない</button>`;
     $('pick').querySelectorAll('.tbtn[data-i]').forEach(b=>b.addEventListener('click',()=>{
       S.q.team=S.teams[+b.dataset.i];rmtPhase('choose',+b.dataset.i);renderPick();
       document.querySelectorAll('.opt').forEach(o=>{if(!o.classList.contains('wrong'))o.disabled=false});
@@ -1992,10 +1999,10 @@ function battle(tm,tile){
   };
   S.q.handler=b=>{
     if(S.q.done||!S.q.team)return;const t=S.q.team;
-    if(b.dataset.v===S.q.correct){const sb=speedBonus(WIN,timeLeftFrac());addStat(t,catOf(S.q),true);t.money+=WIN+sb;render();sfx.ok();finish(verdictHTML('ok',`${esc(t.name)} 正解！`,WIN+sb,(sb?`スピードボーナス ${sign(sb)} をふくむ　`:'')+S.q.ex),S.q.out.size?outNames():null,true);}
+    if(b.dataset.v===S.q.correct){const sb=speedBonus(WIN,timeLeftFrac());addStat(t,catOf(S.q),true);t.money+=WIN+sb;render();sfx.ok();finish(verdictHTML('ok',`${esc(displayName(t))} 正解！`,WIN+sb,(sb?`スピードボーナス ${sign(sb)} をふくむ　`:'')+S.q.ex),S.q.out.size?outNames():null,true);}
     else{
       addStat(t,catOf(S.q),false);t.money-=BATTLE_MISS;render();sfx.ng();b.classList.add('wrong');b.disabled=true;
-      S.q.out.add(t);S.q.team=null;toast(`${t.name} ${sign(-BATTLE_MISS)}`,true);
+      S.q.out.add(t);S.q.team=null;toast(`${displayName(t)} ${sign(-BATTLE_MISS)}`,true);
       document.querySelectorAll('.opt').forEach(o=>o.disabled=true);
       if(S.q.out.size>=S.teams.length)finish(verdictHTML('ng','だれも正解できなかった…',0,S.q.ex),outNames());else{rmtPhase('wait');renderPick();}
     }
@@ -2052,7 +2059,7 @@ async function chance(tm,tile){
     case 'dice2': render();foot(el,'サイコロ×2を投げる',()=>{$('ov').hidden=true;dice2Event(tm)});return;
     case 'oharai':{
       if(S.bomb.team===S.teams.indexOf(tm)){const to=richest(tm);
-        if(to){S.bomb.team=S.teams.indexOf(to);if(!S.bomb.king)S.bomb.turns=0;msg=verdictHTML('ok',`${bombName()}は${esc(to.name)}へ飛んでいった！`,0);sfx.ok();}
+        if(to){S.bomb.team=S.teams.indexOf(to);if(!S.bomb.king)S.bomb.turns=0;msg=verdictHTML('ok',`${bombName()}は${esc(displayName(to))}へ飛んでいった！`,0);sfx.ok();}
         else{S.bomb.team=-1;msg=verdictHTML('ok','貧乏神はどこかへ消えた！',0);sfx.ok();}}
       else{tm.money+=1;msg=verdictHTML('neutral','貧乏神はついていなかった。お守りをもらった',1);sfx.coin();}
       break;}
@@ -2064,7 +2071,7 @@ async function chance(tm,tile){
     case 'again': S.again=true;sfx.ok();break;
     case 'rich':{
       const top=[...others].sort((a,b)=>b.money-a.money)[0];
-      if(top&&top.money>tm.money){top.money-=c.a;tm.money+=c.a;msg=verdictHTML('ok',`${esc(top.name)}から`,c.a);sfx.coin();}
+      if(top&&top.money>tm.money){top.money-=c.a;tm.money+=c.a;msg=verdictHTML('ok',`${esc(displayName(top))}から`,c.a);sfx.coin();}
       else msg=verdictHTML('neutral','自分がいちばんお金持ちだった…何も起きない',0);
       break;}
     case 'cash': tm.money+=c.a;msg=verdictHTML('ok','',c.a);sfx.coin();break;
@@ -2087,17 +2094,17 @@ function next(){
   if(timeUp){endGame();return;}
   if(bombStep())return;
   let t=S.turn;
-  if(S.again&&!S.teams[t].done){S.again=false;toast(`${S.teams[t].name} もう一度！`,true);}
+  if(S.again&&!S.teams[t].done){S.again=false;toast(`${displayName(S.teams[t])} もう一度！`,true);}
   else{
     S.again=false;
     for(let guard=0;guard<20;guard++){
       t=(t+1)%S.teams.length;const tm=S.teams[t];
       if(tm.done)continue;
-      if(tm.skip){tm.skip=false;toast(`${tm.name}は1回休み`,true);continue;}
+      if(tm.skip){tm.skip=false;toast(`${displayName(tm)}は1回休み`,true);continue;}
       break;
     }
   }
-  S.turn=t;S.busy=false;S.last=null;S.bombDone=false;S.bombMoved=false;render();$('spinRes').textContent=`${S.teams[t].name}の番です`;
+  S.turn=t;S.busy=false;S.last=null;S.bombDone=false;S.bombMoved=false;render();$('spinRes').textContent=`${displayName(S.teams[t])}の番です`;
   save();
 }
 function endGame(){
@@ -2110,7 +2117,7 @@ function showSoloResult(){
   if(isBest){try{localStorage.setItem(key,JSON.stringify({a,at:new Date().toISOString()}));}catch(e){}}
   const title=a>=150?'大富豪':a>=100?'お金持ち':a>=60?'堅実家':a>=30?'ふつうの人生':'これからがんばろう';
   sfx.fan();
-  openCard(`<h2 class="ttl">ソロの結果</h2><p class="desc">${esc(t.name)}の人生、おつかれさまでした！（${S.len}マス）</p>
+  openCard(`<h2 class="ttl">ソロの結果</h2><p class="desc">${esc(displayName(t))}の人生、おつかれさまでした！（${S.len}マス）</p>
     <div class="bcard"><div><div class="money ${a<0?'minus':'plus'}">${yen(a)}</div><p class="desc">称号：<b>${title}</b></p></div>
     <div class="btext"><p class="desc">${t.money<0?'借金'+amt(t.money):'現金'+amt(t.money)} ＋ 物件${amt(propValue(t))}${t.job?'｜'+esc(t.job.n):''}</p>
     <p class="desc">${isBest?'<b style="color:var(--ok)">自己ベスト更新！</b>':`自己ベスト：<b>${yen(best.a)}</b>`}</p></div></div>
@@ -2124,7 +2131,7 @@ function summaryData(){
   const cats=STAT_CATS.filter(([k])=>S.teams.some(t=>t.st&&t.st[k]&&t.st[k][1]));
   const sum=list=>{const o={};cats.forEach(([k])=>{o[k]=[0,0];list.forEach(t=>{const v=t.st&&t.st[k];if(v){o[k][0]+=v[0];o[k][1]+=v[1];}});});
     o.all=[0,0];cats.forEach(([k])=>{o.all[0]+=o[k][0];o.all[1]+=o[k][1];});return o;};
-  const rows=S.teams.map(t=>({name:t.name,color:t.color,v:sum([t])}));
+  const rows=S.teams.map(t=>({name:displayName(t),color:t.color,v:sum([t])}));
   return {cats,rows,total:sum(S.teams)};
 }
 function summaryCSV(){
@@ -2192,7 +2199,7 @@ function showResults(){
     <ol class="rank">${r.map((t,i)=>{const pv=propValue(t),a=assets(t);
       const title=a<0?'借金生活':titles[i];
       const detail=`${t.money<0?'借金'+amt(t.money):'現金'+amt(t.money)} ＋ 物件${amt(pv)}${t.props.length?'（'+t.props.map(id=>PROP[id].n).join('・')+'）':''}${t.done?'・'+t.done+'着ゴール':''}`;
-      return `<li><span class="pl">${i+1}位</span><span class="dot" style="--tc:${t.color}"></span><span style="min-width:0">${esc(t.name)}<span class="title">${title}</span><small>${t.job?esc(t.job.n)+'｜':''}${detail}</small></span><span class="tot"><span class="money${a<0?' minus':''}">${yen(a)}</span></span></li>`}).join('')}</ol>
+      return `<li><span class="pl">${i+1}位</span><span class="dot" style="--tc:${t.color}"></span><span style="min-width:0">${esc(displayName(t))}<span class="title">${title}</span><small>${t.job?esc(t.job.n)+'｜':''}${detail}</small></span><span class="tot"><span class="money${a<0?' minus':''}">${yen(a)}</span></span></li>`}).join('')}</ol>
     <div id="after"><div class="foot"><button class="next alt" type="button" id="resSum">授業のまとめ（正答率）</button>${S.misses.length?`<button class="next alt" type="button" id="resMiss">まちがえた問題を見る（${S.misses.length}問）</button>`:''}</div></div>`,'var(--goal)');
   $('resSum').addEventListener('click',()=>showSummary(showResults));
   if($('resMiss'))$('resMiss').addEventListener('click',()=>showMisses(showResults));
@@ -2734,7 +2741,7 @@ function drawCefr(lv,skill){
 function recordCefr(tm,Q,ok){
   addStat(tm,'cefr-'+Q.skill,ok);
   S.cefrLog=S.cefrLog||[];
-  S.cefrLog.push({level:Q.level,skill:Q.skill,scene:Q.scene,canDo:Q.canDo,team:tm?tm.name:'',ok:!!ok});
+  S.cefrLog.push({level:Q.level,skill:Q.skill,scene:Q.scene,canDo:Q.canDo,team:tm?displayName(tm):'',ok:!!ok});
 }
 function cefrBadges(Q){
   return `<span class="lvtag" style="--lc:${CEFR_LV[Q.level].c}">${Q.level}</span><span class="qcat" style="--kc:var(--muted)">${esc(Q.scene)}</span>`;
@@ -2805,7 +2812,7 @@ function cefrSteal(tm,Q,stealWin,html,then){
   const cands=S.teams.filter(t=>t!==tm);
   $('after').innerHTML=html+`<div class="steal" id="steal"><span class="stealttl">横取りチャンス！</span>
     <span class="lab">✋ わかるチームは手を挙げて　○ <b style="color:var(--ok)">+${amt(stealWin)}</b>　× <b style="color:var(--ng)">−${amt(1)}</b></span>
-    <div class="pick" id="spick">${cands.map(t=>`<button class="tbtn" type="button" style="--tc:${t.color}" data-i="${S.teams.indexOf(t)}" aria-pressed="false"><span class="dot" style="--tc:${t.color}"></span>${esc(t.name)}</button>`).join('')}<button class="tbtn none" type="button" id="noSteal">だれも手を挙げない</button></div></div><div id="after2"></div>`;
+    <div class="pick" id="spick">${cands.map(t=>`<button class="tbtn" type="button" style="--tc:${t.color}" data-i="${S.teams.indexOf(t)}" aria-pressed="false"><span class="dot" style="--tc:${t.color}"></span>${esc(displayName(t))}</button>`).join('')}<button class="tbtn none" type="button" id="noSteal">だれも手を挙げない</button></div></div><div id="after2"></div>`;
   S.q.stealer=null;S.q.stealDone=false;rmtPhase('wait');
   document.querySelectorAll('.opt').forEach(o=>{if(!o.classList.contains('wrong')&&o.dataset.v!==S.q.correct)o.disabled=true;});
   const resolve=(ok,btn)=>{
@@ -2814,7 +2821,7 @@ function cefrSteal(tm,Q,stealWin,html,then){
     if(t){
       if(!ok&&btn)btn.classList.add('wrong');
       recordCefr(t,Q,ok);t.money+=ok?stealWin:-1;
-      res=verdictHTML(ok?'ok':'ng',ok?`${esc(t.name)} 横取り成功！`:`${esc(t.name)} 横取り失敗…`,ok?stealWin:-1,'');
+      res=verdictHTML(ok?'ok':'ng',ok?`${esc(displayName(t))} 横取り成功！`:`${esc(displayName(t))} 横取り失敗…`,ok?stealWin:-1,'');
       ok?sfx.ok():sfx.ng();
     }
     document.querySelectorAll('.opt').forEach(o=>{o.disabled=true;if(o.dataset.v===S.q.correct)o.classList.add('right');});
@@ -2895,7 +2902,7 @@ function cefrBattle(tm,tile){
     $('pick').innerHTML='';$('after').innerHTML=html+`<p class="cando">🎯 ${esc(Q.canDo)}</p>`;foot($('after'));};
   const renderPick=()=>{
     const left=S.teams.filter(t=>!S.q.out.has(t));
-    $('pick').innerHTML=`<span class="lab">✋ 手を挙げたチーム</span>`+left.map(t=>`<button class="tbtn" type="button" style="--tc:${t.color}" aria-pressed="${S.q.team===t}" data-i="${S.teams.indexOf(t)}"><span class="dot" style="--tc:${t.color}"></span>${esc(t.name)}</button>`).join('')+`<button class="tbtn none" type="button" id="noneBtn">だれもわからない</button>`;
+    $('pick').innerHTML=`<span class="lab">✋ 手を挙げたチーム</span>`+left.map(t=>`<button class="tbtn" type="button" style="--tc:${t.color}" aria-pressed="${S.q.team===t}" data-i="${S.teams.indexOf(t)}"><span class="dot" style="--tc:${t.color}"></span>${esc(displayName(t))}</button>`).join('')+`<button class="tbtn none" type="button" id="noneBtn">だれもわからない</button>`;
     $('pick').querySelectorAll('.tbtn[data-i]').forEach(b=>b.addEventListener('click',()=>{
       S.q.team=S.teams[+b.dataset.i];rmtPhase('choose',+b.dataset.i);renderPick();
       document.querySelectorAll('.opt').forEach(o=>{if(!o.classList.contains('wrong'))o.disabled=false;});
@@ -2904,10 +2911,10 @@ function cefrBattle(tm,tile){
   };
   S.q.handler=b=>{
     if(S.q.done||!S.q.team)return;const t=S.q.team;
-    if(b.dataset.v===S.q.correct){recordCefr(t,Q,true);t.money+=WIN;render();sfx.ok();finish(verdictHTML('ok',`${esc(t.name)} 正解！`,WIN,Q.explain),true);}
+    if(b.dataset.v===S.q.correct){recordCefr(t,Q,true);t.money+=WIN;render();sfx.ok();finish(verdictHTML('ok',`${esc(displayName(t))} 正解！`,WIN,Q.explain),true);}
     else{
       recordCefr(t,Q,false);t.money-=BATTLE_MISS;render();sfx.ng();b.classList.add('wrong');b.disabled=true;
-      S.q.out.add(t);S.q.team=null;toast(`${t.name} ${sign(-BATTLE_MISS)}`,true);
+      S.q.out.add(t);S.q.team=null;toast(`${displayName(t)} ${sign(-BATTLE_MISS)}`,true);
       document.querySelectorAll('.opt').forEach(o=>o.disabled=true);
       if(S.q.out.size>=S.teams.length)finish(verdictHTML('ng','だれも正解できなかった…',0,Q.explain),false);else{rmtPhase('wait');renderPick();}
     }
@@ -2925,9 +2932,9 @@ const BET=2;
 function betHTML(tm){
   if(!S.opts.bet)return '';
   const others=S.teams.filter(t=>t!==tm);if(!others.length)return '';
-  return `<div class="bets" id="bets"><span class="betttl">🔮 ${esc(tm.name)}が正解か不正解か予想してね（当たり +${amt(BET)}／はずれ −${amt(BET)}）</span>
-    ${others.map(t=>{const i=S.teams.indexOf(t);return `<span class="betrow"><span class="bn"><span class="dot" style="--tc:${t.color}"></span>${esc(t.name)}</span>
-      <button type="button" class="bbtn o" data-i="${i}" data-v="o" aria-pressed="false" aria-label="${esc(t.name)}の予想：${esc(tm.name)}は正解" title="${esc(tm.name)}は正解">正解</button><button type="button" class="bbtn x" data-i="${i}" data-v="x" aria-pressed="false" aria-label="${esc(t.name)}の予想：${esc(tm.name)}は不正解" title="${esc(tm.name)}は不正解">不正解</button></span>`}).join('')}</div>`;
+  return `<div class="bets" id="bets"><span class="betttl">🔮 ${esc(displayName(tm))}が正解か不正解か予想してね（当たり +${amt(BET)}／はずれ −${amt(BET)}）</span>
+    ${others.map(t=>{const i=S.teams.indexOf(t);return `<span class="betrow"><span class="bn"><span class="dot" style="--tc:${t.color}"></span>${esc(displayName(t))}</span>
+      <button type="button" class="bbtn o" data-i="${i}" data-v="o" aria-pressed="false" aria-label="${esc(displayName(t))}の予想：${esc(displayName(tm))}は正解" title="${esc(displayName(tm))}は正解">正解</button><button type="button" class="bbtn x" data-i="${i}" data-v="x" aria-pressed="false" aria-label="${esc(displayName(t))}の予想：${esc(displayName(tm))}は不正解" title="${esc(displayName(tm))}は不正解">不正解</button></span>`}).join('')}</div>`;
 }
 function wireBets(){
   document.querySelectorAll('.bbtn').forEach(b=>b.addEventListener('click',()=>{
@@ -2937,14 +2944,14 @@ function wireBets(){
   }));
 }
 function betSummary(){
-  const o=[],x=[];Object.entries(S.q.bets).forEach(([i,v])=>{if(v==='o')o.push(S.teams[i].name);else if(v==='x')x.push(S.teams[i].name);});
+  const o=[],x=[];Object.entries(S.q.bets).forEach(([i,v])=>{if(v==='o')o.push(displayName(S.teams[i]));else if(v==='x')x.push(displayName(S.teams[i]));});
   if(!o.length&&!x.length)return '';
   return `<p class="betsum">予想　${o.length?`<span class="bo">正解 ${o.map(esc).join('・')}</span>`:''}${x.length?`<span class="bx">不正解 ${x.map(esc).join('・')}</span>`:''}</p>`;
 }
 function settleBets(ok){
   const win=[],lose=[];
   Object.entries(S.q.bets||{}).forEach(([i,v])=>{if(!v)return;const t=S.teams[i];
-    if((v==='o')===ok){t.money+=BET;win.push(t.name);}else{t.money-=BET;lose.push(t.name);}});
+    if((v==='o')===ok){t.money+=BET;win.push(displayName(t));}else{t.money-=BET;lose.push(displayName(t));}});
   if(!win.length&&!lose.length)return '';
   return `<p class="betres">予想${win.length?`　<span class="bo">的中 ${win.map(esc).join('・')} +${amt(BET)}</span>`:''}${lose.length?`　<span class="bx">はずれ ${lose.map(esc).join('・')} −${amt(BET)}</span>`:''}</p>`;
 }
@@ -2975,7 +2982,7 @@ function stealPhase(tm,stealWin,html,then){
   const cands=S.teams.filter(t=>t!==tm);
   $('after').innerHTML=html+`<div class="steal" id="steal"><span class="stealttl">横取りチャンス！</span>
     <span class="lab">わかるチームは手を挙げて！ 正解 <b style="color:var(--ok)">+${amt(stealWin)}</b>／まちがい <b style="color:var(--ng)">−${amt(1)}</b></span>
-    <div class="pick" id="spick">${cands.map(t=>`<button class="tbtn" type="button" style="--tc:${t.color}" data-i="${S.teams.indexOf(t)}" aria-pressed="false"><span class="dot" style="--tc:${t.color}"></span>${esc(t.name)}</button>`).join('')}<button class="tbtn none" type="button" id="noSteal">だれも手を挙げない</button></div></div><div id="after2"></div>`;
+    <div class="pick" id="spick">${cands.map(t=>`<button class="tbtn" type="button" style="--tc:${t.color}" data-i="${S.teams.indexOf(t)}" aria-pressed="false"><span class="dot" style="--tc:${t.color}"></span>${esc(displayName(t))}</button>`).join('')}<button class="tbtn none" type="button" id="noSteal">だれも手を挙げない</button></div></div><div id="after2"></div>`;
   S.q.stealer=null;
   document.querySelectorAll('.opt.gone').forEach(o=>o.classList.remove('gone'));
   try{$('steal').scrollIntoView({block:'nearest',behavior:reduce?'auto':'smooth'});}catch(e){}
@@ -2985,8 +2992,8 @@ function stealPhase(tm,stealWin,html,then){
     if(t){
       if(!ok&&btn)btn.classList.add('wrong');
       addStat(t,catOf(S.q),ok);t.money+=ok?stealWin:-1;
-      if(!ok)recordMiss(S.q,[t.name]);
-      res=verdictHTML(ok?'ok':'ng',ok?`${esc(t.name)} 横取り成功！`:`${esc(t.name)} 横取り失敗…`,ok?stealWin:-1,'');
+      if(!ok)recordMiss(S.q,[displayName(t)]);
+      res=verdictHTML(ok?'ok':'ng',ok?`${esc(displayName(t))} 横取り成功！`:`${esc(displayName(t))} 横取り失敗…`,ok?stealWin:-1,'');
       ok?sfx.ok():sfx.ng();
     }
     rmtPhase('done',null,{ok:t?ok:null});reveal();render();
@@ -3025,17 +3032,17 @@ function richest(exclude){
 }
 function transferBomb(to,why){
   const B=S.bomb;B.team=S.teams.indexOf(to);if(!B.king)B.turns=0;render();sfx.card();
-  toast(`${bombName()}が${to.name}にうつった！`,false,why);
+  toast(`${bombName()}が${displayName(to)}にうつった！`,false,why);
 }
 // called on every step of a move: the haunted team passes it to anyone it walks past or lands on
 function bombPass(tm){
   const B=S.bomb;if(!B.on||B.team<0||S.bombMoved||S.teams[B.team]!==tm)return;
   const others=S.teams.filter(t=>t!==tm&&!t.done&&t.pos===tm.pos);
   if(!others.length)return;
-  S.bombMoved=true;transferBomb(pickOne(others),`${tm.name}がすれちがいざまに押しつけた`);
+  S.bombMoved=true;transferBomb(pickOne(others),`${displayName(tm)}がすれちがいざまに押しつけた`);
 }
 function bombCard(tm,inner,evolved){
-  openCard(`<div class="head"><span class="kind" style="--kc:var(--k-bomb)">${bombName()}</span><span class="who"><span class="dot" style="--tc:${tm.color}"></span>${esc(tm.name)}</span></div>
+  openCard(`<div class="head"><span class="kind" style="--kc:var(--k-bomb)">${bombName()}</span><span class="who"><span class="dot" style="--tc:${tm.color}"></span>${esc(displayName(tm))}</span></div>
     <div class="bcard"><div class="bpic">${bombSVG(S.bomb.king)}</div><div class="btext">${evolved?'<span class="evolve">貧乏神が大貧乏神に変身した！</span>':''}${inner}</div></div><div id="after"></div>`,'var(--k-bomb)');
   foot($('after'));
 }
@@ -3047,7 +3054,7 @@ function bombStep(){
     if(far<Math.floor(LAST/3))return false;
     const to=richest();if(!to)return false;
     B.appeared=true;B.team=S.teams.indexOf(to);B.turns=0;B.king=false;S.bombDone=true;render();sfx.ng();
-    bombCard(to,`<h2 class="ttl">貧乏神があらわれた！</h2><p class="desc">いちばんお金持ちの <b>${esc(to.name)}</b> にとりついた！ このチームの番が終わるたびに、いたずらをします。ほかのチームのいるマスを通ると、そのチームにうつせます。</p>`);
+    bombCard(to,`<h2 class="ttl">貧乏神があらわれた！</h2><p class="desc">いちばんお金持ちの <b>${esc(displayName(to))}</b> にとりついた！ このチームの番が終わるたびに、いたずらをします。ほかのチームのいるマスを通ると、そのチームにうつせます。</p>`);
     return true;
   }
   if(B.team<0||B.team!==S.turn||S.again)return false;
@@ -3131,9 +3138,10 @@ function buildSettings(){
   const seg=$('countSeg');seg.querySelectorAll('button').forEach(b=>b.remove());
   [1,2,3,4,5].forEach(n=>{const b=document.createElement('button');b.type='button';b.textContent=n===1?'ソロ':n;b.setAttribute('aria-pressed',S.teams.length===n);
     b.addEventListener('click',()=>{if(S.busy)return;newGame(n);save();});seg.appendChild(b);});
-  $('names').innerHTML=S.teams.map((t,i)=>`<input id="nm${i}" value="${esc(t.name)}" maxlength="10" aria-label="チーム${i+1}の名前">`).join('');
-  S.teams.forEach((t,i)=>$('nm'+i).addEventListener('input',e=>{names[t.ci]=e.target.value||DEFAULT_NAMES[t.ci];t.name=names[t.ci];render();}));
-  S.teams.forEach((t,i)=>$('nm'+i).addEventListener('change',()=>{if(idle())save()}));
+  $('names').innerHTML=S.teams.map((t,i)=>`<div class="namerow"><input id="nm${i}" value="${esc(t.name)}" maxlength="10" aria-label="チーム${i+1}の名前" placeholder="チーム名"><input id="mem${i}" value="${esc(cleanMember(t.member))}" maxlength="12" aria-label="チーム${i+1}の代表の名前" placeholder="代表の名前（例：北村）"></div>`).join('');
+  S.teams.forEach((t,i)=>$('nm'+i).addEventListener('input',e=>{names[t.ci]=e.target.value||DEFAULT_NAMES[t.ci];t.name=names[t.ci];render();rmtPublish();rmtPublishMeta();rmtSyncMemberInputs();rmtRefreshLabels();}));
+  S.teams.forEach((t,i)=>$('mem'+i).addEventListener('input',e=>{t.member=cleanMember(e.target.value);render();rmtPublish();rmtPublishMeta();rmtSyncMemberInputs();rmtRefreshLabels();}));
+  S.teams.forEach((t,i)=>{$('nm'+i).addEventListener('change',()=>{if(idle())save()});$('mem'+i).addEventListener('change',e=>{e.target.value=cleanMember(t.member);if(idle())save()});});
   const fw=$('frameworkSeg');fw.querySelectorAll('button').forEach(b=>b.remove());
   [['jlpt','JLPT'],['cefr','参照枠 B1〜C1']].forEach(([v,l])=>{
     const b=document.createElement('button');b.type='button';b.textContent=l;b.setAttribute('aria-pressed',(S.opts.framework||'jlpt')===v);
@@ -3206,7 +3214,7 @@ function changeLen(dir){
   const nl=LENGTHS[LENGTHS.indexOf(S.len)+dir];if(!nl)return;
   if(S.finished>0){toast('もうゴールしたチームがいるので、変えられません',true);return;}
   if(dir<0){const far=S.teams.find(t=>t.pos>=nl-1);
-    if(far){toast(`${far.name}がもう${far.pos+1}マス目にいるので、${nl}マスにはできません`,true);return;}}
+    if(far){toast(`${displayName(far)}がもう${far.pos+1}マス目にいるので、${nl}マスにはできません`,true);return;}}
   S.len=nl;TILES=buildTiles(nl,S.seed);LAST=TILES.length-1;
   buildBoard();render();buildSettings();save();
   if(dir>0){sfx.fan();toast(`ゴールが遠くなった！ ${nl}マスで続行`,false);}
@@ -3323,13 +3331,33 @@ async function rmtInitFb(){
 const rmtRef=path=>rmtFb.ref(rmtDb,'rooms/sugo-'+rmtCode+(path?'/'+path:''));
 function rmtState(){
   return {qid:RMT.qid,phase:RMT.phase,answerIdx:RMT.answerIdx,
-    answerName:(RMT.answerIdx!=null&&S&&S.teams[RMT.answerIdx])?S.teams[RMT.answerIdx].name:'',
+    answerName:(RMT.answerIdx!=null&&S&&S.teams[RMT.answerIdx])?displayName(S.teams[RMT.answerIdx]):'',
     bet:!!RMT.bet,ok:RMT.ok,optCount:Math.max(2,document.querySelectorAll('.opt').length||4),disabled:[...document.querySelectorAll('.opt')].map(o=>!!o.disabled),
-    teams:S?S.teams.map(t=>t.name):[],at:Date.now()};
+    teams:S?S.teams.map(t=>t.name):[],members:S?S.teams.map(t=>cleanMember(t.member)):[],at:Date.now()};
 }
 async function rmtPublish(){
   if(!rmtCode||rmtIsPhone)return;
   try{await rmtInitFb();await rmtFb.set(rmtRef('question'),rmtState());}catch(e){}
+}
+async function rmtPublishMeta(){
+  if(!rmtCode||rmtIsPhone||!S)return;
+  try{await rmtInitFb();await rmtFb.update(rmtRef('meta'),{teams:S.teams.map(t=>t.name),members:S.teams.map(t=>cleanMember(t.member))});}catch(e){}
+}
+function rmtRefreshLabels(){
+  if(!S||RMT.answerIdx==null||!S.teams[RMT.answerIdx])return;
+  const tm=S.teams[RMT.answerIdx];
+  const bt=document.querySelector('.betttl');
+  if(bt)bt.textContent=`🔮 ${displayName(tm)}が正解か不正解か予想してね（当たり +${amt(BET)}／はずれ −${amt(BET)}）`;
+  const who=document.querySelector('#cardBody .head .who');
+  if(who)who.innerHTML=`<span class="dot" style="--tc:${tm.color}"></span>${esc(displayName(tm))}`;
+}
+function rmtSyncMemberInputs(){
+  if(!S)return;
+  S.teams.forEach((t,i)=>{
+    const a=$('mem'+i);if(a&&document.activeElement!==a)a.value=cleanMember(t.member);
+    const b=$('rmtMem'+i);if(b&&document.activeElement!==b)b.value=cleanMember(t.member);
+    const c=$('nm'+i);if(c&&document.activeElement!==c)c.value=t.name;
+  });
 }
 function rmtBegin(tm,phase,opts){
   RMT={qid:Date.now(),phase,answerIdx:tm?S.teams.indexOf(tm):null,bet:!(opts&&opts.bet===false)&&!!(S.opts&&S.opts.bet),ok:null};
@@ -3350,11 +3378,12 @@ function rmtJoinURL(){return location.href.split('?')[0].split('#')[0]+'?remote=
 function rmtStat(){
   const el=$('rmtStat');if(!el)return;
   if(!rmtCode){el.hidden=true;return;}
-  const joined=S.teams.map((t,i)=>rmtPresence[i]?t.name:null).filter(Boolean);
+  const joined=S.teams.map((t,i)=>rmtPresence[i]?displayName(t):null).filter(Boolean);
   el.hidden=false;
   el.textContent='📱 ルーム '+rmtCode+'　参加：'+(joined.length?joined.join('・'):'まだいません');
   const j=$('rmtJoined');
-  if(j)j.innerHTML=S.teams.map((t,i)=>`<span class="${rmtPresence[i]?'on':''}">${rmtPresence[i]?'📱 ':''}${esc(t.name)}</span>`).join('');
+  if(j)j.innerHTML=S.teams.map((t,i)=>`<span class="${rmtPresence[i]?'on':''}">${rmtPresence[i]?'📱 ':''}${esc(displayName(t))}</span>`).join('');
+  rmtSyncMemberInputs();
 }
 async function rmtCreateRoom(){
   await rmtInitFb();
@@ -3362,9 +3391,14 @@ async function rmtCreateRoom(){
   do{code=String(Math.floor(1000+Math.random()*9000));}
   while((await rmtFb.get(rmtFb.ref(rmtDb,'rooms/sugo-'+code))).exists());
   rmtCode=code;
-  await rmtFb.set(rmtRef('meta'),{status:'open',createdAt:Date.now(),teams:S.teams.map(t=>t.name)});
+  await rmtFb.set(rmtRef('meta'),{status:'open',createdAt:Date.now(),teams:S.teams.map(t=>t.name),members:S.teams.map(t=>cleanMember(t.member))});
   await rmtFb.set(rmtRef('question'),rmtState());
-  rmtFb.onValue(rmtRef('presence'),snap=>{rmtPresence=snap.val()||{};rmtStat();});
+  rmtFb.onValue(rmtRef('presence'),snap=>{rmtPresence=snap.val()||{};
+    let changed=false;
+    S.teams.forEach((t,i)=>{const pr=rmtPresence[i];const m=pr?cleanMember(pr.name):'';
+      if(m&&m!==cleanMember(t.member)){t.member=m;changed=true;}});
+    if(changed){render();rmtPublish();rmtPublishMeta();rmtRefreshLabels();if(idle())save();}
+    rmtStat();});
   rmtFb.onValue(rmtRef('bets'),snap=>{
     const bets=snap.val()||{};
     if(RMT.phase!=='consult'||!S.q||!S.q.bets)return;
@@ -3387,6 +3421,15 @@ async function rmtCreateRoom(){
   });
   rmtStat();
 }
+function rmtMembersHTML(){
+  return `<div class="rmtmembers"><p style="margin:0;font-weight:700">代表の名前（先生が入れてもOK）</p>`+
+    S.teams.map((t,i)=>`<label>${esc(t.name)}<input id="rmtMem${i}" value="${esc(cleanMember(t.member))}" maxlength="12" placeholder="例：北村" aria-label="${esc(t.name)}の代表の名前"></label>`).join('')+`</div>`;
+}
+function rmtWireMembers(){
+  S.teams.forEach((t,i)=>{const el=$('rmtMem'+i);if(!el)return;
+    el.addEventListener('input',e=>{t.member=cleanMember(e.target.value);render();rmtPublish();rmtPublishMeta();rmtSyncMemberInputs();rmtRefreshLabels();});
+    el.addEventListener('change',e=>{e.target.value=cleanMember(t.member);if(idle())save();});});
+}
 function rmtShowDialog(){
   let ov=$('rmtOv');
   if(!ov){
@@ -3396,6 +3439,7 @@ function rmtShowDialog(){
   if(!rmtCode){
     ov.innerHTML=`<div class="rmtcard"><h2>📱 スマホリモコン</h2>
       <p style="margin:0;font-weight:700">チーム代表のスマホで答えられるようにします。<br>相談中は他のチームが「正解／不正解」を予想できます。</p>
+      ${rmtMembersHTML()}
       <button class="next" type="button" id="rmtMake">ルームを作る</button>
       <button class="ghost" type="button" id="rmtClose">閉じる</button></div>`;
     $('rmtMake').addEventListener('click',async()=>{
@@ -3409,11 +3453,13 @@ function rmtShowDialog(){
       <div class="rmtcode">${rmtCode}</div>
       <img alt="参加用QRコード" width="240" height="240" src="https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(url)}">
       <p class="rmturl">${esc(url)}</p>
-      <p style="margin:0;font-weight:700">代表1人が自分のチームを選んで参加してね</p>
+      <p style="margin:0;font-weight:700">代表1人が、名前を入れて自分のチームを選んで参加してね</p>
       <div class="rmtjoined" id="rmtJoined"></div>
+      ${rmtMembersHTML()}
       <button class="next" type="button" id="rmtClose">閉じる</button></div>`;
     rmtStat();
   }
+  rmtWireMembers();
   $('rmtClose').addEventListener('click',()=>{ov.hidden=true;});
 }
 /* ----- スマホ側 ----- */
@@ -3424,7 +3470,7 @@ async function rmtPhoneInit(){
   root.innerHTML='<div class="inner"><div class="card2"><p class="msg">つないでいます…</p></div></div>';
   document.body.appendChild(root);
   const inner=root.querySelector('.inner');
-  let myTeam=null,myBet=null,meta=null,state=null,claiming=null;
+  let myTeam=null,myBet=null,meta=null,state=null,claiming=null,pendingName='';
   const clientId=sessionStorage.getItem('rmt-id')||(()=>{const v='c'+Date.now().toString(36)+Math.floor(Math.random()*1e6).toString(36);sessionStorage.setItem('rmt-id',v);return v;})();
   try{await rmtInitFb();}catch(e){inner.innerHTML='<div class="card2"><p class="err">つながりませんでした。電波を確認して、もう一度開いてね。</p></div>';return;}
   const saved=JSON.parse(sessionStorage.getItem('rmt-join')||'null');
@@ -3434,6 +3480,8 @@ async function rmtPhoneInit(){
       <p class="msg">📱 すごろくリモコン</p>
       ${code?`<p class="msg">ルーム ${esc(code)}</p>`:`<p class="msg">ルームコード（4けた）</p><input id="rmtCodeIn" inputmode="numeric" maxlength="4" placeholder="1234">`}
       ${err?`<p class="err">${esc(err)}</p>`:''}
+      <p class="msg">あなたの名前</p>
+      <input id="rmtMyName" class="namein" maxlength="12" placeholder="例：北村" value="${esc(sessionStorage.getItem('rmt-name')||'')}" autocomplete="name">
       <div id="rmtTeams" style="display:flex;flex-direction:column;gap:12px"></div>
       ${code?'':'<button class="tbtn2" type="button" id="rmtGo">参加する</button>'}
     </div>`;
@@ -3449,11 +3497,17 @@ async function rmtPhoneInit(){
     const box=$('rmtTeams');if(!box)return;
     if(!meta){box.innerHTML='<p class="msg">ルームを探しています…</p>';return;}
     const teams=(state&&state.teams&&state.teams.length?state.teams:meta.teams)||[];
+    const members=(state&&state.members&&state.members.length?state.members:meta.members)||[];
+    const disp=i=>{const m=cleanMember(members[i]);return m?`${teams[i]} ${m}さん`:teams[i];};
     box.innerHTML='<p class="msg">自分のチームを選んでね<br><small>（代表1人だけ）</small></p>'+
-      teams.map((n,i)=>`<button class="tbtn2" type="button" data-i="${i}">${esc(n)}</button>`).join('');
-    box.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>claim(+b.dataset.i,false)));
+      teams.map((n,i)=>`<button class="tbtn2" type="button" data-i="${i}">${esc(disp(i))}</button>`).join('');
+    box.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+      pendingName=cleanMember(($('rmtMyName')||{}).value);
+      if(pendingName)sessionStorage.setItem('rmt-name',pendingName);
+      claim(+b.dataset.i,false,pendingName);
+    }));
   }
-  async function claim(i,force){
+  async function claim(i,force,enteredName){
     const snap=await rmtFb.get(rmtRef('presence/'+i));
     const cur=snap.val();
     if(cur&&cur.id!==clientId&&!force){
@@ -3461,21 +3515,23 @@ async function rmtPhoneInit(){
       inner.innerHTML=`<div class="card2"><p class="msg">このチームは<br>すでに参加しています</p>
         <button class="tbtn2" type="button" id="rmtTake">代表を交代する</button>
         <button class="tbtn2" type="button" id="rmtBack">もどる</button></div>`;
-      $('rmtTake').addEventListener('click',()=>claim(i,true));
+      $('rmtTake').addEventListener('click',()=>claim(i,true,enteredName));
       $('rmtBack').addEventListener('click',()=>renderJoin());
       return;
     }
     myTeam=i;
     sessionStorage.setItem('rmt-join',JSON.stringify({code:rmtCode,team:i}));
     const pref=rmtRef('presence/'+i);
-    await rmtFb.set(pref,{id:clientId,at:Date.now()});
+    await rmtFb.set(pref,enteredName?{id:clientId,at:Date.now(),name:cleanMember(enteredName)}:{id:clientId,at:Date.now()});
     try{rmtFb.onDisconnect(pref).remove();}catch(e){}
     renderPhone();
   }
   function renderPhone(){
     if(myTeam==null){renderJoin();return;}
     const teams=(state&&state.teams)||(meta&&meta.teams)||[];
-    const myName=teams[myTeam]||('チーム'+(myTeam+1));
+    const members=(state&&state.members&&state.members.length?state.members:(meta&&meta.members))||[];
+    const myMember=cleanMember(members[myTeam]);
+    const myName=(teams[myTeam]||('チーム'+(myTeam+1)))+(myMember?` ${myMember}さん`:'');
     const st=state||{phase:'idle'};
     const ansName=st.answerName||'';
     const mine=st.answerIdx===myTeam;
@@ -3498,7 +3554,7 @@ async function rmtPhoneInit(){
     }else{
       body='<p class="msg">🎲 次の問題を待ってね</p>';
     }
-    inner.innerHTML=`<div class="card2"><p class="team">📱 ${esc(myName)}代表</p>${body}
+    inner.innerHTML=`<div class="card2"><p class="team">📱 ${esc(myName)}（代表）</p>${body}
       <button class="tbtn2" type="button" id="rmtLeave" style="font-size:18px;opacity:.7">チームを選び直す</button></div>`;
     const bo=$('rmtBetO'),bx=$('rmtBetX');
     const setBet=v=>{myBet=v;rmtFb.set(rmtRef('bets/'+myTeam),{v,qid:st.qid,at:Date.now()}).catch(()=>{});renderPhone();};
@@ -3518,7 +3574,7 @@ async function rmtPhoneInit(){
   const metaSnap=await rmtFb.get(rmtRef('meta'));
   if(!metaSnap.exists()){const c=rmtCode;rmtCode=null;renderJoin('ルーム '+c+' が見つかりません。テレビのコードを確認してね。');return;}
   meta=metaSnap.val();
-  rmtFb.onValue(rmtRef('meta'),snap=>{meta=snap.val()||meta;if(myTeam==null)renderTeams();});
+  rmtFb.onValue(rmtRef('meta'),snap=>{meta=snap.val()||meta;if(myTeam!=null)renderPhone();else renderTeams();});
   let lastQid=null;
   rmtFb.onValue(rmtRef('question'),snap=>{
     state=snap.val()||state;
