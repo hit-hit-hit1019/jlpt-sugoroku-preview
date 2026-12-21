@@ -528,6 +528,10 @@ body.bigview .card{width:100%;border-radius:18px}
 .rmtphone .bet{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .rmtphone .bet button{font:inherit;font-weight:900;font-size:clamp(28px,8vw,44px);border-radius:20px;border:4px solid var(--line);background:var(--surface);color:var(--ink);padding:.25em 0;cursor:pointer}
 .rmtphone .bet button[aria-pressed="true"]{border-color:var(--accent);background:#fff3ea}
+.rmtphone .spinbtn{font:inherit;font-weight:900;font-size:clamp(32px,9vw,52px);border-radius:24px;border:0;background:var(--accent);color:var(--accent-ink);padding:.7em .4em;cursor:pointer;box-shadow:0 6px 0 color-mix(in srgb,var(--accent) 60%,#000)}
+.rmtphone .spinbtn.stop{background:var(--ng);color:#fff;box-shadow:0 6px 0 color-mix(in srgb,var(--ng) 60%,#000);animation:pulse .6s ease-in-out infinite}
+.rmtphone .spinbtn:active{transform:translateY(3px)}
+.rmtphone .spinbtn:disabled{opacity:.45}
 .rmtphone .tbtn2{font:inherit;font-weight:900;font-size:clamp(22px,6vw,32px);border-radius:18px;border:4px solid var(--line);background:var(--surface);color:var(--ink);padding:.4em;cursor:pointer}
 .rmtphone input{font:inherit;font-weight:900;font-size:40px;text-align:center;letter-spacing:.3em;border:4px solid var(--line);border-radius:18px;padding:.2em;width:100%;background:var(--surface);color:var(--ink)}
 .rmtphone input.namein{font-size:28px;letter-spacing:normal;padding:.3em .5em}
@@ -1293,13 +1297,13 @@ function showSlots(){
       setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='消して新しく';b.classList.remove('warn')}},4000);
     }
   }));
-  if($('slotClose'))$('slotClose').addEventListener('click',()=>{slotsOpen=false;$('ov').hidden=true;});
+  if($('slotClose'))$('slotClose').addEventListener('click',()=>{slotsOpen=false;$('ov').hidden=true;rmtPublishSpin();});
   const first=document.querySelector('.sv .svb button');if(first)first.focus();
 }
 function startInSlot(n){
   curSlot=n;slotsOpen=false;
   newGame(newCount,newLen,newRand);save();
-  $('spinRes').textContent=`スロット${n}で新しいゲーム`;
+  $('spinRes').textContent=`スロット${n}で新しいゲーム`;rmtPublishSpin();rmtPublishMeta();
 }
 function restore(d,n){
   names=[...DEFAULT_NAMES];(d.names||[]).forEach((x,i)=>{if(x)names[i]=x});
@@ -1313,7 +1317,7 @@ function restore(d,n){
   if(S.bomb.team>=S.teams.length||(S.bomb.team>=0&&S.teams[S.bomb.team].done))S.bomb.team=-1;
   if(!S.levels.length)S.levels=[...LEVELS];if(!S.cefrLevels.length)S.cefrLevels=[...CEFR_LEVELS];if(S.opts.framework!=='cefr')S.opts.framework='jlpt';
   curSlot=n;slotsOpen=false;decks={};$('ov').hidden=true;
-  buildBoard();render();buildSettings();$('spinRes').textContent=`${displayName(S.teams[S.turn])}の番から再開`;
+  buildBoard();render();buildSettings();$('spinRes').textContent=`${displayName(S.teams[S.turn])}の番から再開`;rmtPublishSpin();rmtPublishMeta();
   setSaveStat(`スロット${n}（${fmtTime(d.savedAt)}）から再開`);
 }
 function loadLocalSlots(){
@@ -1513,7 +1517,8 @@ function buildWheel(){
 /* roulette: spins freely until the teacher presses STOP (or it stops by itself), then slows down where it is */
 const SPIN_SPEED=0.75;            // degrees per ms while spinning freely
 const AUTO_STOP_MS=4000;          // stops by itself after this long
-let spinPhase='idle', autoStopTimer=null, spinSeg=0;
+let spinPhase='idle', autoStopTimer=null, spinSeg=0, lastSpinResult=null;
+function rmtPublishSpin(){try{rmtPublish();}catch(e){}}
 function setSpinBtn(){
   const b=$('spinBtn'),isDice=S&&S.opts&&S.opts.mover==='dice';
   if(spinPhase==='free'){b.textContent='ストップ！';b.classList.add('stop');b.disabled=false;}
@@ -1603,13 +1608,13 @@ function throwDice(count,fate,faces,onDone){
   animateDiceThrow(buildDiceUnits(count,fate),faces,onDone);
 }
 function rollDice(){
-  S.busy=true;S.last=null;spinPhase='dice';render();setSpinBtn();
+  S.busy=true;S.last=null;lastSpinResult=null;spinPhase='dice';render();setSpinBtn();rmtPublishSpin();
   const face=1+rnd(6); // the turn roll is always a single die now; x2 lives on chance cards
   $('spinRes').textContent='サイコロを投げた！';
   throwDice(1,false,[face],()=>{
     $('spinRes').textContent=`${face} が出た！`;
     $('zoomRes').textContent=`${face} が出た！`;
-    spinPhase='idle';setSpinBtn();$('spinBtn').disabled=true;
+    spinPhase='idle';lastSpinResult=face;setSpinBtn();$('spinBtn').disabled=true;rmtPublishSpin();
     wait(1000).then(()=>{hideSpinOv();move(S.teams[S.turn],face);});
   });
 }
@@ -1640,7 +1645,7 @@ function spin(){
   if(spinPhase==='free'){stopSpin();return;}
   if(S.busy||S.over||!$('ov').hidden||!curSlot||spinPhase!=='idle')return;
   if(S.opts&&S.opts.mover==='dice'){rollDice();return;}
-  S.busy=true;S.last=null;spinPhase='free';render();setSpinBtn();
+  S.busy=true;S.last=null;lastSpinResult=null;spinPhase='free';render();setSpinBtn();rmtPublishSpin();
   spinSeg=Math.floor((rot+30)/60);
   $('spinRes').textContent='タップかストップで止めてね';
   showSpinOv('wheel');
@@ -1655,7 +1660,7 @@ function spin(){
 }
 function stopSpin(){
   if(spinPhase!=='free')return;
-  spinPhase='stop';clearTimeout(autoStopTimer);setSpinBtn();$('spinBtn').disabled=true;$('zoomStop').hidden=true;
+  spinPhase='stop';clearTimeout(autoStopTimer);setSpinBtn();$('spinBtn').disabled=true;$('zoomStop').hidden=true;rmtPublishSpin();
   $('spinRes').textContent='……';
   // decelerate evenly from full speed to zero; where it lands decides the number
   const D=(reduce?250:1300)+Math.random()*500, v=SPIN_SPEED, from=rot, t0=performance.now();
@@ -1664,7 +1669,7 @@ function stopSpin(){
     rot=from+v*(t-t*t/(2*D));setRot();tickSeg();
     if(t<D){requestAnimationFrame(slow);return;}
     const a=((rot%360)+360)%360;const n=(Math.round(((360-a)%360)/60)%6)+1;
-    spinPhase='idle';setSpinBtn();$('spinBtn').disabled=true;
+    spinPhase='idle';lastSpinResult=n;setSpinBtn();$('spinBtn').disabled=true;rmtPublishSpin();
     $('spinRes').textContent=`${n} が出た！`;
     const shown=zoomOn()&&!$('spinOv').hidden;
     if(shown)$('zoomRes').textContent=`${n} が出た！`;
@@ -2105,7 +2110,7 @@ async function chance(tm,tile){
 }
 
 function next(){
-  stopAnswerTimer();$('ov').hidden=true;S.q=null;rmtPhase('idle');
+  stopAnswerTimer();$('ov').hidden=true;S.q=null;lastSpinResult=null;if(typeof RMT!=='undefined')RMT.spinSeq=(RMT.spinSeq||0)+1;rmtPhase('idle');
   if(S.teams.every(t=>t.done)){endGame();return;}
   if(timeUp){endGame();return;}
   if(bombStep())return;
@@ -2122,6 +2127,7 @@ function next(){
     }
   }
   S.turn=t;S.busy=false;S.last=null;S.bombDone=false;S.bombMoved=false;render();$('spinRes').textContent=`${displayName(S.teams[t])}の番です`;
+  rmtPublishSpin();
   save();
 }
 function endGame(){
@@ -3189,7 +3195,7 @@ function buildSettings(){
   const mv=$('moverSeg');mv.querySelectorAll('button').forEach(b=>b.remove());
   [['wheel','ルーレット'],['dice','サイコロ']].forEach(([v,l])=>{const cur=S.opts.mover;
     const b=document.createElement('button');b.type='button';b.textContent=l;b.setAttribute('aria-pressed',cur===v);
-    b.addEventListener('click',()=>{S.opts.mover=v;S.opts.diceN=1;mv.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));setSpinBtn();if(idle())save();});mv.appendChild(b);});
+    b.addEventListener('click',()=>{S.opts.mover=v;S.opts.diceN=1;mv.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));setSpinBtn();rmtPublishSpin();if(idle())save();});mv.appendChild(b);});
   const zm=$('zoomSeg');zm.querySelectorAll('button').forEach(b=>b.remove());
   [[true,'拡大する'],[false,'しない']].forEach(([v,l])=>{const b=document.createElement('button');b.type='button';b.textContent=l;b.setAttribute('aria-pressed',!!S.opts.zoom===v);
     b.addEventListener('click',()=>{S.opts.zoom=v;zm.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));if(idle())save();});zm.appendChild(b);});
@@ -3334,7 +3340,8 @@ const firebaseConfig = {
   appId: "1:533019066476:web:fc953327d04c718d5a5849"
 };
 let rmtDb=null, rmtFb=null, rmtCode=null, rmtPresence={}, rmtLastAns='';
-let RMT={qid:0,phase:'idle',answerIdx:null,bet:true,ok:null};
+let RMT={qid:0,phase:'idle',answerIdx:null,bet:true,ok:null,spinSeq:1};
+let rmtLastSpin='';
 const rmtParams=new URLSearchParams(location.search);
 const rmtIsPhone=rmtParams.get('remote')==='phone';
 async function rmtInitFb(){
@@ -3347,7 +3354,10 @@ async function rmtInitFb(){
 }
 const rmtRef=path=>rmtFb.ref(rmtDb,'rooms/sugo-'+rmtCode+(path?'/'+path:''));
 function rmtState(){
-  return {qid:RMT.qid,phase:RMT.phase,answerIdx:RMT.answerIdx,
+  const canSpin=!!(S&&!S.busy&&!S.over&&$('ov').hidden&&curSlot&&spinPhase==='idle');
+  return {qid:RMT.qid,phase:RMT.phase,answerIdx:RMT.answerIdx,spinSeq:RMT.spinSeq||1,
+    turnIdx:S?S.turn:null,turnName:(S&&S.teams[S.turn])?displayName(S.teams[S.turn]):'',
+    mover:(S&&S.opts&&S.opts.mover)||'wheel',spinPhase,canSpin,spinResult:lastSpinResult,
     answerName:(RMT.answerIdx!=null&&S&&S.teams[RMT.answerIdx])?displayName(S.teams[RMT.answerIdx]):'',
     bet:!!RMT.bet,ok:RMT.ok,optCount:Math.max(2,document.querySelectorAll('.opt').length||4),disabled:[...document.querySelectorAll('.opt')].map(o=>!!o.disabled),
     teams:S?S.teams.map(t=>t.name):[],members:S?S.teams.map(t=>membersText(t)):[],memberIdx:S?S.teams.map(t=>memberIdxOf(t)):[],current:S?S.teams.map(t=>currentMember(t)):[],at:Date.now()};
@@ -3386,7 +3396,7 @@ function rmtSyncMemberInputs(){
   });
 }
 function rmtBegin(tm,phase,opts){
-  RMT={qid:Date.now(),phase,answerIdx:tm?S.teams.indexOf(tm):null,bet:!(opts&&opts.bet===false)&&!!(S.opts&&S.opts.bet),ok:null};
+  RMT={qid:Date.now(),phase,answerIdx:tm?S.teams.indexOf(tm):null,bet:!(opts&&opts.bet===false)&&!!(S.opts&&S.opts.bet),ok:null,spinSeq:RMT.spinSeq||1};
   rmtLastAns='';
   if(rmtCode&&!rmtIsPhone){rmtInitFb().then(async()=>{
     try{await rmtFb.set(rmtRef('bets'),null);await rmtFb.set(rmtRef('answers'),null);}catch(e){}
@@ -3445,6 +3455,19 @@ async function rmtCreateRoom(){
     if(!btn||btn.disabled||!S.q||!S.q.handler)return;
     rmtLastAns=key;
     S.q.handler(btn);
+  });
+  rmtFb.onValue(rmtRef('spins'),snap=>{
+    const a=(snap.val()||{}).current;
+    if(!a||a.seq!==(RMT.spinSeq||1)||a.team!==S.turn)return;
+    const key=a.seq+'-'+a.action+'-'+a.at;
+    if(key===rmtLastSpin)return;
+    if(a.action==='spin'){
+      if(S.busy||S.over||!$('ov').hidden||!curSlot||spinPhase!=='idle')return;
+      rmtLastSpin=key;spin();
+    }else if(a.action==='stop'){
+      if(spinPhase!=='free')return;
+      rmtLastSpin=key;stopSpin();
+    }
   });
   rmtStat();
 }
@@ -3567,7 +3590,15 @@ async function rmtPhoneInit(){
     const ansName=st.answerName||'';
     const mine=st.answerIdx===myTeam;
     let body='';
-    if(st.phase==='consult'){
+    const myTurn=st.turnIdx===myTeam;
+    if(st.canSpin||st.spinPhase==='free'){
+      if(myTurn)body=st.spinPhase==='free'
+        ?'<p class="msg">🎡 回ってるよ！</p><button class="spinbtn stop" type="button" id="rmtSpinBtn">🛑 ストップ！</button>'
+        :`<p class="msg">🎲 ${esc(st.turnName||myName)}の番</p><button class="spinbtn" type="button" id="rmtSpinBtn">${st.mover==='dice'?'🎲 サイコロを投げる':'🎡 ルーレットを回す'}</button>`;
+      else body=`<p class="msg">${st.spinPhase==='free'?'🎡':'🎲'} ${esc(st.turnName||'')}の番<br>まってね</p>`;
+    }else if(st.spinResult!=null&&(st.phase==='idle'||st.phase==='wait')){
+      body=`<p class="msg">🎲 ${st.spinResult} が出た！</p><p class="msg">まってね</p>`;
+    }else if(st.phase==='consult'){
       if(mine)body='<p class="msg">💬 チームで相談してね</p>';
       else if(st.bet)body=`<p class="msg">🔮 ${esc(ansName)}が<br>正解か不正解か予想してね</p>
         <div class="bet"><button type="button" id="rmtBetO" aria-pressed="${myBet==='o'}">正解</button><button type="button" id="rmtBetX" aria-pressed="${myBet==='x'}">不正解</button></div>`;
@@ -3583,7 +3614,7 @@ async function rmtPhoneInit(){
     }else if(st.phase==='wait'){
       body=`<p class="msg">✋ まってね${ansName?'<br>'+esc(ansName)+'の番':''}</p>`;
     }else{
-      body='<p class="msg">🎲 次の問題を待ってね</p>';
+      body=st.turnName?`<p class="msg">🎲 ${esc(st.turnName)}の番<br>まってね</p>`:'<p class="msg">🎲 次の問題を待ってね</p>';
     }
     const editHTML=editingNames?`<p class="msg">チームみんなの名前（5人まで）</p>
       <input id="rmtEditNames" class="namein" maxlength="80" placeholder="例：北村、田中、佐藤" value="${esc(nameDraft)}">
@@ -3607,6 +3638,12 @@ async function rmtPhoneInit(){
     });
     const cancelBtn=$('rmtCancelNames');
     if(cancelBtn)cancelBtn.addEventListener('click',()=>{editingNames=false;renderPhone();});
+    const spinBtn=$('rmtSpinBtn');
+    if(spinBtn)spinBtn.addEventListener('click',()=>{
+      spinBtn.disabled=true;
+      const action=st.spinPhase==='free'?'stop':'spin';
+      rmtFb.set(rmtRef('spins/current'),{team:myTeam,action,seq:st.spinSeq||1,at:Date.now()}).catch(()=>{spinBtn.disabled=false;});
+    });
     const bo=$('rmtBetO'),bx=$('rmtBetX');
     const setBet=v=>{myBet=v;rmtFb.set(rmtRef('bets/'+myTeam),{v,qid:st.qid,at:Date.now()}).catch(()=>{});renderPhone();};
     if(bo)bo.addEventListener('click',()=>setBet('o'));
